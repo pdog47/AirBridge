@@ -1,0 +1,11 @@
+/work/
+/outputs/Tracker/
+**/bin/
+**/obj/
+*.exe
+*.pdb
+*.hexlog
+*.log
+Preferences.txt
+.vs/
+.env*
