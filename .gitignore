@@ -10,7 +10,10 @@
 *.hexlog
 *.log
 Preferences.txt
+AirBridge.routing.txt
+AirBridge.buds.txt
 AirBridge.release.url
+AirBridge.Test.exe
 .vs/
 .env*
 CONTEXT.md

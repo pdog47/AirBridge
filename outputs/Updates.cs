@@ -9,13 +9,13 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 // Read-only update check. One HTTPS GET. No download, file replace, installer, elevation, or extra query data.
-[assembly: System.Reflection.AssemblyVersion("0.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.9.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.9.0.0")]
 [assembly: System.Reflection.AssemblyTitle("AirBridge")]
 [assembly: System.Reflection.AssemblyProduct("AirBridge")]
 
 static class Updates {
- public const string Current = "0.6";
+ public const string Current = "0.9";
  // origin in .git/config is https://github.com/pdog47/AirBridge.git
  public const string DefaultUrl = "https://api.github.com/repos/pdog47/AirBridge/releases/latest";
  public const string SettingName = "AirBridge.release.url";
@@ -584,13 +584,13 @@ static class Updates {
   int bad = 0;
   Action<bool, string> ok = delegate(bool cond, string why) { if (!cond) { bad++; Console.WriteLine("FAIL " + why); } };
   ok(DefaultUrl == "https://api.github.com/repos/pdog47/AirBridge/releases/latest", "default url");
-  ok(Compare("0.6", "0.6.0") == 0 && Compare("v0.6", "0.6") == 0 && Compare("0.10", "0.9") > 0 && Compare(Current, "0.7") < 0, "compare");
+  ok(Compare("0.6", "0.6.0") == 0 && Compare("v0.6", "0.6") == 0 && Compare("0.10", "0.9") > 0 && Compare(Current, "1.0") < 0, "compare");
   string gh = "{\"tag_name\":\"v0.7.0\",\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.7.0\",\"author\":{\"html_url\":\"https://github.com/pdog47\",\"id\":1},\"assets\":[{\"name\":\"AirBridge.zip\",\"browser_download_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.7.0/AirBridge.zip\",\"html_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.7.0\"},{\"name\":\"skip\",\"browser_download_url\":\"http://evil.example/x\"}],\"body\":\"ignore \\\"html_url\\\":https://evil.example/phish\"}";
   Info one = Parse(gh);
   ok(one.Version == "v0.7.0" && one.Notes == "https://github.com/pdog47/AirBridge/releases/tag/v0.7.0" && one.Download == "https://github.com/pdog47/AirBridge/releases/download/v0.7.0/AirBridge.zip" && one.Files == 1, "github one file");
-  string many = "{\"tag_name\":\"v0.8\",\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.8\",\"assets\":[{\"browser_download_url\":\"https://example.com/a.zip\"},{\"browser_download_url\":\"https://example.com/b.zip\"}]}";
+  string many = "{\"tag_name\":\"v1.1\",\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v1.1\",\"assets\":[{\"browser_download_url\":\"https://example.com/a.zip\"},{\"browser_download_url\":\"https://example.com/b.zip\"}]}";
   Info two = Parse(many);
-  ok(two.Download == null && two.Files == 2 && two.Notes.IndexOf("/releases/tag/v0.8") > 0, "github many files");
+  ok(two.Download == null && two.Files == 2 && two.Notes.IndexOf("/releases/tag/v1.1") > 0, "github many files");
   Info plain = Parse("{\"version\":\"0.6.1\",\"notes\":\"https://example.com/notes\",\"download\":\"https://example.com/file.zip\",\"extra\":true}");
   ok(plain.Version == "0.6.1" && plain.Notes == "https://example.com/notes" && plain.Download == "https://example.com/file.zip", "plain json");
   string[] badBodies = new string[] { "", "[]", "{", "{\"version\":1}", "{\"notes\":\"https://example.com/n\"}", "{\"version\":\"0.7\",\"download\":\"http://example.com/a\"}", "{\"version\":\"0.7\",\"notes\":\"https://user:pass@example.com/n\"}", "{\"tag_name\":\"v0.7\",\"html_url\":\"http://example.com/r\"}" };
@@ -609,9 +609,9 @@ static class Updates {
   ok(calls == 0 && refused.Kind == "refused" && secret.Kind == "refused" && unset.Kind == "configured", "no request");
   string seen = null;
   int seenMs = 0;
-  Outcome newer = Check("https://example.com/releases.json", delegate(string u, int t) { calls++; seen = u; seenMs = t; return "{\"version\":\"0.9\",\"notes\":\"https://example.com/n\",\"download\":\"https://example.com/d\"}"; });
-  ok(calls == 1 && seen == "https://example.com/releases.json" && seenMs == TimeoutMs && newer.Kind == "newer" && newer.Current == "0.6" && newer.Available == "0.9" && newer.Download == "https://example.com/d" && newer.Notes == "https://example.com/n" && newer.Message.IndexOf("will not download") > 0, "newer exact");
-  Outcome same = Check("https://example.com/releases.json", delegate(string u, int t) { return "{\"version\":\"0.6\"}"; });
+  Outcome newer = Check("https://example.com/releases.json", delegate(string u, int t) { calls++; seen = u; seenMs = t; return "{\"version\":\"1.0\",\"notes\":\"https://example.com/n\",\"download\":\"https://example.com/d\"}"; });
+  ok(calls == 1 && seen == "https://example.com/releases.json" && seenMs == TimeoutMs && newer.Kind == "newer" && newer.Current == Current && newer.Available == "1.0" && newer.Download == "https://example.com/d" && newer.Notes == "https://example.com/n" && newer.Message.IndexOf("will not download") > 0, "newer exact");
+  Outcome same = Check("https://example.com/releases.json", delegate(string u, int t) { return "{\"version\":\"" + Current + "\"}"; });
   ok(same.Kind == "same" && same.Download == null && same.Notes == null, "same");
   Outcome older = Check("https://example.com/releases.json", delegate(string u, int t) { return "{\"tag_name\":\"v0.5.0\",\"html_url\":\"https://example.com/rel\"}"; });
   ok(older.Kind == "older" && older.Notes == "https://example.com/rel", "older");

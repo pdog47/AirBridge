@@ -11,14 +11,14 @@ partial class Macros {
  bool testing,detected; CheckBox wpods;
  string TrackerPath {get{return Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
  Button AddBtn(string text,int x,int width,Action click){
- var button=new Button{Text=text,Bounds=new Rectangle(x,567,width,35),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
+ var button=new Button{Text=text,Bounds=new Rectangle(x,653,width,35),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
  button.Click+=(s,e)=>click();Controls.Add(button);return button;}
  void SetupTracker(){
- wpods=Toggle("Use WPods service",24,608,185);wpods.Checked=true;
+ wpods=Toggle("Use WPods service",24,694,185);wpods.Checked=true;
  check=AddBtn("Check AAP",24,148,()=>Launch(false,false));
  start=AddBtn("Start tracker",185,180,()=>{if(bridge!=null)StopTracker();else Launch(true,false);});
  demo=AddBtn("Test simulated nod",382,268,()=>Launch(false,true));
- info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP.",216,604,436,49,9);
+ info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP.",216,690,436,49,9);
  Disposed+=(s,e)=>StopTracker();
  }
  Process OpenTracker(string args){
@@ -52,7 +52,7 @@ partial class Macros {
  if(!run)return;
  if(!routed){info.Text="Connect AirPods as the current output first.";return;}
  }
- testing=simulation;detected=false;motion=new Motion();arm.Checked=false;arm.Enabled=!simulation;
+ testing=simulation;detected=false;ResetMotion();arm.Checked=false;arm.Enabled=!simulation;
  listen.Checked=true;if(socket==null){info.Text="UDP 4242 is unavailable.";return;}
  listen.Enabled=false;
  bridge=OpenTracker(simulation?"airbridge-test":"bridge --host 127.0.0.1 --port 4242"+(wpods.Checked?" --start-format devmotion6":""));
@@ -65,7 +65,7 @@ partial class Macros {
  if(!IsDisposed)info.Text=simulation?(detected?"Passed — simulated double nod received from AAP Head Tracker. No hardware used.":"No simulated nod detected."):active.ExitCode!=0?"Tracker failed or channel busy. Live macros off.":"Tracker stopped. Live macros disarmed.";
  }catch(Exception ex){if(!IsDisposed)info.Text="Tracker error: "+ex.Message;}
  finally{
- if(bridge!=null){bridge.Dispose();bridge=null;if(!IsDisposed){arm.Checked=false;listen.Checked=wasListening;motion=new Motion();}}
+ if(bridge!=null){bridge.Dispose();bridge=null;if(!IsDisposed){arm.Checked=false;listen.Checked=wasListening;ResetMotion();}}
  testing=false;
  if(!IsDisposed){wpods.Enabled=arm.Enabled=listen.Enabled=check.Enabled=start.Enabled=demo.Enabled=true;start.Text="Start tracker";}
  }

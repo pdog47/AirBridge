@@ -1,7 +1,6 @@
 using System;
 
-// Standalone nod down / nod up. Not compiled into AirBridge.exe until Build.ps1 lists this file.
-// Push returns Down (0) for positive pitch, Up (1) for negative pitch, or -1.
+// Nod down / nod up. Push returns Down (0) for positive pitch, Up (1) for negative pitch, or -1.
 // Positive pitch is the bundled simulator nod (+52). Chin-down on hardware was not remeasured.
 // Returning to center is not a gesture. A second same-direction peak inside Motion's
 // 1550 ms window produces nothing, so Double nod stays with Motion.Push.
@@ -11,6 +10,8 @@ class DirectionalNods {
  int stage, sign, pending=-1;
  long start, rest=-1, settled=-1;
  const int RestMs=200, WindowMs=1550, SecondMs=220;
+
+ public void Reset(){stage=0;pending=-1;rest=-1;settled=-1;}
 
  public int Push(long t, double yaw, double pitch, double roll){
   if(double.IsNaN(yaw)||double.IsNaN(pitch)||double.IsNaN(roll)||double.IsInfinity(yaw)||double.IsInfinity(pitch)||double.IsInfinity(roll)){

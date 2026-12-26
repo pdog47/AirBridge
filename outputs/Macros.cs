@@ -86,12 +86,13 @@ class Motion {
 partial class Macros:Form {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  const Keys Win=(Keys)0x80000;
- readonly string[] names={"Tilt left","Tilt right","Double nod","Shake head","Remove one bud","Put it back"};
+ const int GestureCount=8;
+ readonly string[] names={"Tilt left","Tilt right","Double nod","Shake head","Remove one bud","Put it back","Nod down","Nod up"};
  readonly string[] actions={"Off","Play / pause","Next track","Previous track","Mute sound","Volume up","Volume down","Show Home","Custom shortcut"};
  byte[] keys={0,179,176,177,173,175,174};
- ComboBox[] pick=new ComboBox[6];TextBox[] boxes=new TextBox[6];Keys[] shortcut=new Keys[6];
+ ComboBox[] pick=new ComboBox[GestureCount];TextBox[] boxes=new TextBox[GestureCount];Keys[] shortcut=new Keys[GestureCount];
  Label live,last;CheckBox arm,listen;NumericUpDown angle;
- Action home;UdpClient socket;Motion motion=new Motion();Timer timer=new Timer{Interval=30};
+ Action home;UdpClient socket;Motion motion=new Motion();DirectionalNods nods=new DirectionalNods();Timer timer=new Timer{Interval=30};
  Stopwatch time=Stopwatch.StartNew();long received=-10000;
  string path=Path.Combine(Application.StartupPath,"Preferences.txt");
  public CheckBox reconnect;
@@ -100,18 +101,20 @@ partial class Macros:Form {
  Label Caption(string s,int x,int y,int w,int h,int size){
  var c=new Label{Text=s,Bounds=new Rectangle(x,y,w,h),Font=new Font("Segoe UI",size),TextAlign=ContentAlignment.MiddleLeft};Controls.Add(c);return c;}
  CheckBox Toggle(string s,int x,int y,int w){var c=new CheckBox{Text=s,Bounds=new Rectangle(x,y,w,30)};Controls.Add(c);return c;}
+ void ResetMotion(){motion=new Motion();nods=new DirectionalNods();}
  public Macros(Icon icon,Action show){
  home=show;Icon=icon;Text="AirBridge  •  Gestures & macros";Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,248,252);ForeColor=Color.FromArgb(26,43,65);
- ClientSize=new Size(676,656);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
+ ClientSize=new Size(676,742);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
  var title=Caption("Gestures & macros",22,12,270,45,19);title.UseMnemonic=false;
  arm=Toggle("Enable live macros",452,19,210);
  listen=Toggle("Local head tracker",24,63,183);
  var reset=new Button{Text="Recenter",Bounds=new Rectangle(228,61,129,31),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
- reset.Click+=(s,e)=>{motion=new Motion();last.Text="Face forward to set neutral position.";};Controls.Add(reset);
+ reset.Click+=(s,e)=>{ResetMotion();last.Text="Face forward to set neutral position.";};Controls.Add(reset);
  Caption("Threshold",389,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(493,64,65,28)};Controls.Add(angle);Caption("level",565,64,90,28,10);
  live=Caption("Head motion needs an OpenTrack sender on this PC (UDP 4242).",24,95,629,34,10);
  Caption("GESTURE",24,137,155,25,9);Caption("ACTION",187,137,160,25,9);Caption("KEYBOARD SHORTCUT",353,137,180,25,9);
- for(int i=0;i<6;i++){
+ int[] defaults={3,2,1,4,0,0,0,0};
+ for(int i=0;i<GestureCount;i++){
  int k=i,y=171+43*i;Caption(names[i],24,y,155,30,10);
  var c=pick[i]=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(185,y,160,30)};Controls.Add(c);c.Items.AddRange(actions);
  var b=boxes[i]=new TextBox{ReadOnly=true,ShortcutsEnabled=false,Bounds=new Rectangle(353,y,180,30)};Controls.Add(b);
@@ -120,21 +123,22 @@ partial class Macros:Form {
  test.Click+=(s,e)=>Run(k,true);
  pickKey.Click+=(s,e)=>EditShortcut(k);
  c.SelectedIndexChanged+=(s,e)=>{bool on=c.SelectedIndex==8;b.Enabled=on;b.Text=on?(shortcut[k]==Keys.None?"Press a shortcut":ShortcutText(shortcut[k])):"";Save();};
- c.SelectedIndex=new[]{3,2,1,4,0,0}[i];}
- last=Caption("Test runs the selected action. Live macros start disarmed.",24,435,632,36,10);
- reconnect=Toggle("Connect when both buds go in",24,481,322);
- var startup=Toggle("Start AirBridge at sign-in",365,481,291);
+ c.SelectedIndex=defaults[i];}
+ last=Caption("Test runs the selected action. Live macros start disarmed. Nod down / nod up stay separate from Double nod.",24,521,632,36,10);
+ reconnect=Toggle("Connect when both buds go in",24,567,322);
+ var startup=Toggle("Start AirBridge at sign-in",365,567,291);
  SetupGuard();
  try{using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))startup.Checked=key!=null&&key.GetValue("AirBridge")!=null;}catch{}
  startup.Click+=(s,e)=>{try{using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
  if(startup.Checked)key.SetValue("AirBridge","\""+Application.ExecutablePath+"\" --tray");else key.DeleteValue("AirBridge",false);}}catch{startup.Checked=!startup.Checked;last.Text="Could not update startup."; }};
- listen.CheckedChanged+=(s,e)=>{if(socket!=null){socket.Close();socket=null;}motion=new Motion();received=-10000;
+ listen.CheckedChanged+=(s,e)=>{if(socket!=null){socket.Close();socket=null;}ResetMotion();received=-10000;
  if(listen.Checked)try{socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,4242));}catch{listen.Checked=false;last.Text="Port 4242 is busy.";}
  live.Text=listen.Checked?"Waiting for a local OpenTrack sender…":"Head motion needs an OpenTrack sender on this PC (UDP 4242).";};
  arm.CheckedChanged+=(s,e)=>RegisterGate();
- try{if(File.Exists(path)){var data=File.ReadAllLines(path);for(int i=0;i<6;i++){
- shortcut[i]=(Keys)int.Parse(data[2*i+1]);pick[i].SelectedIndex=int.Parse(data[2*i]);}
- angle.Value=int.Parse(data[12]);reconnect.Checked=bool.Parse(data[13]);if(data.Length>14)hold.SelectedIndex=int.Parse(data[14]);}}catch{last.Text="Could not read all preferences.";}
+ try{if(File.Exists(path)){var data=File.ReadAllLines(path);
+ int loaded=data.Length>=19?8:Math.Min(6,data.Length/2);
+ for(int i=0;i<loaded;i++){shortcut[i]=(Keys)int.Parse(data[2*i+1]);pick[i].SelectedIndex=int.Parse(data[2*i]);}
+ int meta=loaded*2;angle.Value=int.Parse(data[meta]);reconnect.Checked=bool.Parse(data[meta+1]);if(data.Length>meta+2)hold.SelectedIndex=int.Parse(data[meta+2]);}}catch{last.Text="Could not read all preferences.";}
  Ready=true;angle.ValueChanged+=(s,e)=>Save();reconnect.CheckedChanged+=(s,e)=>Save();
  SetupTracker();using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  timer.Tick+=(s,e)=>Poll();timer.Start();
@@ -170,7 +174,7 @@ partial class Macros:Form {
  return false;}
  shortcut[k]=next;boxes[k].Text=next==Keys.None?"Press a shortcut":ShortcutText(next);Save();return true;}
  protected override bool ProcessCmdKey(ref Message m,Keys key){
- for(int i=0;i<6;i++)if(ActiveControl==boxes[i]){
+ for(int i=0;i<GestureCount;i++)if(ActiveControl==boxes[i]){
  if((key&Keys.KeyCode)==Keys.Tab&&(key&(Keys.Control|Keys.Alt|Win))==0)return base.ProcessCmdKey(ref m,key);
  ApplyShortcut(i,key);return true;}
  return base.ProcessCmdKey(ref m,key);}
@@ -191,31 +195,38 @@ partial class Macros:Form {
  for(int i=0;i<4;i++)if(box[i].Checked)next|=bits[i];
  shortcut[k]=next;if(pick[k].SelectedIndex!=8)pick[k].SelectedIndex=8;else boxes[k].Text=ShortcutText(next);Save();}
  static bool Extended(byte vk){return vk>=0x21&&vk<=0x28||vk==0x2D||vk==0x2E||vk==0x5B||vk==0x5C||vk==0x6F;}
- void Save(){if(!Ready)return;try{var data=new string[15];for(int i=0;i<6;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[12]=angle.Value.ToString();data[13]=reconnect.Checked.ToString();data[14]=hold.SelectedIndex.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
+ void Save(){if(!Ready)return;try{var data=new string[GestureCount*2+3];for(int i=0;i<GestureCount;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[GestureCount*2]=angle.Value.ToString();data[GestureCount*2+1]=reconnect.Checked.ToString();data[GestureCount*2+2]=hold.SelectedIndex.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
  public bool routed;
  public bool OwnWear{get{return arm.Checked&&(pick[4].SelectedIndex!=0||pick[5].SelectedIndex!=0);}}
  public void Wear(int n){
  if(!routed||n<0||!OwnWear){prev=-1;return;}
  int old=prev;prev=n;if(old==2&&n<2)Run(4,false);else if(old>=0&&old<2&&n==2)Run(5,false);}
+ void FireGesture(int gesture){
+ if(gesture<0)return;
+ if(until!=0){if(gesture<seen.Length)seen[gesture]++;return;}
+ Run(gesture,false);}
  void Poll(){
  GateTick();if(socket==null)return;
  try{
- if(time.ElapsedMilliseconds-received>500&&received>=0){motion=new Motion();received=-10000;live.Text="Motion stream paused";}
+ if(time.ElapsedMilliseconds-received>500&&received>=0){ResetMotion();received=-10000;live.Text="Motion stream paused";}
  for(int i=0;i<20&&socket.Available>0;i++){
  IPEndPoint from=null;var a=Motion.Decode(socket.Receive(ref from));if(a==null)continue;
- received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
+ received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
  live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
  if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
  if(until!=0)frames++;
  if(gate.Active&&!gate.Ready(received))continue;
- int gesture=motion.Push(received,a[0],a[1],a[2]);if(gesture>=0){if(until!=0)seen[gesture]++;else Run(gesture,false);}}
+ int gesture=motion.Push(received,a[0],a[1],a[2]);FireGesture(gesture);
+ int dir=nods.Push(received,a[0],a[1],a[2]);
+ if(dir==DirectionalNods.Down)FireGesture(6);else if(dir==DirectionalNods.Up)FireGesture(7);}
  }catch(SocketException){listen.Checked=false;}
  }
  static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173||k==91?1:0)+(up?2:0)),UIntPtr.Zero);}
  async void Run(int k,bool test){
  if(until!=0)return;
  if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;
- if(k<4&&!test&&(!arm.Checked||!routed||!Held()||!gate.Take(time.ElapsedMilliseconds))){last.Text="Preview only   •   "+names[k]+"   (no action)";return;}
+ bool head=k<4||k==6||k==7;
+ if(head&&!test&&(!arm.Checked||!routed||!Held()||!gate.Take(time.ElapsedMilliseconds))){last.Text="Preview only   •   "+names[k]+"   (no action)";return;}
  last.Text=DateTime.Now.ToLongTimeString()+(test?"  Test   ":"  Detected   ")+names[k]+"   →   "+actions[n];
  if(n==0||(!test&&(!arm.Checked||!routed)))return;
  if(n==8&&shortcut[k]!=Keys.None)last.Text=last.Text.Replace("Custom shortcut",ShortcutText(shortcut[k]));
