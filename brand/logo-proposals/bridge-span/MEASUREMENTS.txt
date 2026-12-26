@@ -1,0 +1,13 @@
+file	width	height	format	cornerA	centerA	centerRGB	whiteA	opaque	clear
+span-16.png	16	16	Format32bppArgb	0	255	30,144,255	255	156	55
+span-32.png	32	32	Format32bppArgb	0	255	30,144,255	255	655	282
+span-64.png	64	64	Format32bppArgb	0	255	30,144,255	255	2715	1194
+span-256.png	256	256	Format32bppArgb	0	255	30,144,255	255	44819	19979
+span-audio-16.png	16	16	Format32bppArgb	0	255	189,209,255	255	156	55
+span-audio-32.png	32	32	Format32bppArgb	0	255	240,244,254	255	655	282
+span-audio-64.png	64	64	Format32bppArgb	0	255	255,255,255	255	2715	1194
+span-audio-256.png	256	256	Format32bppArgb	0	255	255,255,255	255	44819	19979
+span-deep-16.png	16	16	Format32bppArgb	0	255	0,103,178	255	156	55
+span-deep-32.png	32	32	Format32bppArgb	0	255	0,103,178	255	655	282
+span-deep-64.png	64	64	Format32bppArgb	0	255	0,103,178	255	2715	1194
+span-deep-256.png	256	256	Format32bppArgb	0	255	0,103,178	255	44819	19979

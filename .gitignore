@@ -2,10 +2,16 @@
 /outputs/Tracker/
 **/bin/
 **/obj/
+**/__pycache__/
+**/.venv/
+*.py[cod]
 *.exe
 *.pdb
 *.hexlog
 *.log
 Preferences.txt
+AirBridge.release.url
 .vs/
 .env*
+CONTEXT.md
+experiments/CaseScroll/models/

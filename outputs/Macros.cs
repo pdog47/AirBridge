@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Net;
@@ -85,6 +85,7 @@ class Motion {
 }
 partial class Macros:Form {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
+ const Keys Win=(Keys)0x80000;
  readonly string[] names={"Tilt left","Tilt right","Double nod","Shake head","Remove one bud","Put it back"};
  readonly string[] actions={"Off","Play / pause","Next track","Previous track","Mute sound","Volume up","Volume down","Show Home","Custom shortcut"};
  byte[] keys={0,179,176,177,173,175,174};
@@ -102,24 +103,23 @@ partial class Macros:Form {
  public Macros(Icon icon,Action show){
  home=show;Icon=icon;Text="AirBridge  •  Gestures & macros";Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,248,252);ForeColor=Color.FromArgb(26,43,65);
  ClientSize=new Size(676,656);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
- Caption("Gestures & macros",22,12,370,45,19);
+ var title=Caption("Gestures & macros",22,12,270,45,19);title.UseMnemonic=false;
  arm=Toggle("Enable live macros",452,19,210);
  listen=Toggle("Local head tracker",24,63,183);
  var reset=new Button{Text="Recenter",Bounds=new Rectangle(228,61,129,31),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
  reset.Click+=(s,e)=>{motion=new Motion();last.Text="Face forward to set neutral position.";};Controls.Add(reset);
  Caption("Threshold",389,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(493,64,65,28)};Controls.Add(angle);Caption("level",565,64,90,28,10);
  live=Caption("Head motion needs an OpenTrack sender on this PC (UDP 4242).",24,95,629,34,10);
- Caption("GESTURE",24,137,155,25,9);Caption("ACTION",187,137,160,25,9);Caption("KEYBOARD SHORTCUT",383,137,190,25,9);
+ Caption("GESTURE",24,137,155,25,9);Caption("ACTION",187,137,160,25,9);Caption("KEYBOARD SHORTCUT",353,137,180,25,9);
  for(int i=0;i<6;i++){
  int k=i,y=171+43*i;Caption(names[i],24,y,155,30,10);
- var c=pick[i]=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(185,y,180,30)};Controls.Add(c);c.Items.AddRange(actions);
- var b=boxes[i]=new TextBox{ReadOnly=true,Bounds=new Rectangle(383,y,176,30)};Controls.Add(b);
- var test=new Button{Text="Test",Bounds=new Rectangle(572,y-2,78,32),BackColor=Color.White,FlatStyle=FlatStyle.Flat};Controls.Add(test);
+ var c=pick[i]=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(185,y,160,30)};Controls.Add(c);c.Items.AddRange(actions);
+ var b=boxes[i]=new TextBox{ReadOnly=true,ShortcutsEnabled=false,Bounds=new Rectangle(353,y,180,30)};Controls.Add(b);
+ var pickKey=new Button{Text="Pick",Bounds=new Rectangle(538,y-2,44,32),BackColor=Color.White,FlatStyle=FlatStyle.Flat};Controls.Add(pickKey);
+ var test=new Button{Text="Test",Bounds=new Rectangle(586,y-2,64,32),BackColor=Color.White,FlatStyle=FlatStyle.Flat};Controls.Add(test);
  test.Click+=(s,e)=>Run(k,true);
- b.KeyDown+=(s,e)=>{e.SuppressKeyPress=true;if(e.KeyCode==Keys.ControlKey||e.KeyCode==Keys.Menu||e.KeyCode==Keys.ShiftKey)return;
- if(e.KeyCode!=Keys.PageUp&&e.KeyCode!=Keys.PageDown&&!e.Control&&!e.Alt&&!(e.KeyCode>=Keys.F1&&e.KeyCode<=Keys.F24)){b.Text="Ctrl, Alt, PgUp/Dn, F1–24";shortcut[k]=Keys.None;return;}
- shortcut[k]=e.KeyData;b.Text=ShortcutText(e.KeyData);Save();};
- c.SelectedIndexChanged+=(s,e)=>{b.Enabled=c.SelectedIndex==8;b.Text=b.Enabled?(shortcut[k]==Keys.None?"Press a shortcut":ShortcutText(shortcut[k])):"";Save();};
+ pickKey.Click+=(s,e)=>EditShortcut(k);
+ c.SelectedIndexChanged+=(s,e)=>{bool on=c.SelectedIndex==8;b.Enabled=on;b.Text=on?(shortcut[k]==Keys.None?"Press a shortcut":ShortcutText(shortcut[k])):"";Save();};
  c.SelectedIndex=new[]{3,2,1,4,0,0}[i];}
  last=Caption("Test runs the selected action. Live macros start disarmed.",24,435,632,36,10);
  reconnect=Toggle("Connect when both buds go in",24,481,322);
@@ -141,6 +141,56 @@ partial class Macros:Form {
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  Disposed+=(s,e)=>{timer.Stop();if(socket!=null)socket.Close();};
  }
+ static bool Normalize(Keys data,Keys previous,out Keys next){
+ next=previous;Keys code=data&Keys.KeyCode;
+ if(code==Keys.ShiftKey||code==Keys.ControlKey||code==Keys.Menu||code==Keys.LWin||code==Keys.RWin||code==Keys.Escape)return false;
+ if(code==Keys.Back||code==Keys.Delete){next=Keys.None;return true;}
+ if(code<Keys.Back||code==Keys.Capital||code==Keys.NumLock||code==Keys.Scroll)return false;
+ next=code;
+ if((data&Keys.Control)!=0)next|=Keys.Control;if((data&Keys.Alt)!=0)next|=Keys.Alt;if((data&Keys.Shift)!=0)next|=Keys.Shift;if((data&Win)!=0)next|=Win;
+ return true;}
+ static string ShortcutText(Keys k){
+ if((k&Keys.KeyCode)==Keys.None)return "Press a shortcut";
+ if(k==Keys.PageUp)return "Page Up";if(k==Keys.PageDown)return "Page Down";
+ string s=new KeysConverter().ConvertToString(k&(Keys.KeyCode|Keys.Shift|Keys.Control|Keys.Alt));
+ return (k&Win)!=0?"Win+"+s:s;}
+ static string KeyName(Keys code){
+ if(code==Keys.None)return "Choose a key";
+ if(code>=Keys.D0&&code<=Keys.D9)return ((char)('0'+(code-Keys.D0))).ToString();
+ return new KeysConverter().ConvertToString(code);}
+ static System.Collections.Generic.List<Keys> KeyList(){
+ var list=new System.Collections.Generic.List<Keys>();
+ for(var c=Keys.A;c<=Keys.Z;c++)list.Add(c);for(var c=Keys.D0;c<=Keys.D9;c++)list.Add(c);for(var c=Keys.F1;c<=Keys.F24;c++)list.Add(c);
+ list.AddRange(new[]{Keys.Space,Keys.Tab,Keys.Return,Keys.Left,Keys.Right,Keys.Up,Keys.Down,Keys.PageUp,Keys.PageDown,Keys.Home,Keys.End,Keys.Insert,Keys.Delete,Keys.MediaPlayPause,Keys.MediaNextTrack,Keys.MediaPreviousTrack,Keys.VolumeUp,Keys.VolumeDown,Keys.VolumeMute});
+ return list;}
+ bool ApplyShortcut(int k,Keys data){
+ Keys next;if(!Normalize(data,shortcut[k],out next)){
+ Keys code=data&Keys.KeyCode;
+ if(code!=Keys.ShiftKey&&code!=Keys.ControlKey&&code!=Keys.Menu&&code!=Keys.LWin&&code!=Keys.RWin&&code!=Keys.Escape)last.Text="That key cannot be a shortcut.";
+ return false;}
+ shortcut[k]=next;boxes[k].Text=next==Keys.None?"Press a shortcut":ShortcutText(next);Save();return true;}
+ protected override bool ProcessCmdKey(ref Message m,Keys key){
+ for(int i=0;i<6;i++)if(ActiveControl==boxes[i]){
+ if((key&Keys.KeyCode)==Keys.Tab&&(key&(Keys.Control|Keys.Alt|Win))==0)return base.ProcessCmdKey(ref m,key);
+ ApplyShortcut(i,key);return true;}
+ return base.ProcessCmdKey(ref m,key);}
+ void EditShortcut(int k){
+ var f=new Form{Text="Shortcut",ClientSize=new Size(336,132),FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,Font=Font,ShowInTaskbar=false};
+ var box=new CheckBox[4];string[] names={"Ctrl","Alt","Shift","Win"};Keys cur=shortcut[k];Keys[] bits={Keys.Control,Keys.Alt,Keys.Shift,Win};
+ for(int i=0;i<4;i++){box[i]=new CheckBox{Text=names[i],Checked=(cur&bits[i])!=0,Bounds=new Rectangle(12+80*i,12,76,26)};f.Controls.Add(box[i]);}
+ var list=KeyList();Keys code=cur&Keys.KeyCode;if(code==Keys.None)list.Insert(0,Keys.None);else if(!list.Contains(code))list.Insert(0,code);
+ var choose=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(12,46,312,28)};
+ foreach(Keys item in list)choose.Items.Add(KeyName(item));choose.SelectedIndex=Math.Max(0,list.IndexOf(code));f.Controls.Add(choose);
+ var ok=new Button{Text="Use this shortcut",DialogResult=DialogResult.OK,Bounds=new Rectangle(12,86,190,32)};
+ var clear=new Button{Text="Clear",DialogResult=DialogResult.Abort,Bounds=new Rectangle(210,86,114,32)};
+ f.Controls.Add(ok);f.Controls.Add(clear);f.AcceptButton=ok;
+ var done=f.ShowDialog(this);
+ if(done==DialogResult.Abort){shortcut[k]=Keys.None;if(pick[k].SelectedIndex!=8)pick[k].SelectedIndex=8;else boxes[k].Text="Press a shortcut";Save();return;}
+ if(done!=DialogResult.OK||choose.SelectedIndex<0)return;
+ Keys next=list[choose.SelectedIndex];if(next==Keys.None){last.Text="Choose a key.";return;}
+ for(int i=0;i<4;i++)if(box[i].Checked)next|=bits[i];
+ shortcut[k]=next;if(pick[k].SelectedIndex!=8)pick[k].SelectedIndex=8;else boxes[k].Text=ShortcutText(next);Save();}
+ static bool Extended(byte vk){return vk>=0x21&&vk<=0x28||vk==0x2D||vk==0x2E||vk==0x5B||vk==0x5C||vk==0x6F;}
  void Save(){if(!Ready)return;try{var data=new string[15];for(int i=0;i<6;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[12]=angle.Value.ToString();data[13]=reconnect.Checked.ToString();data[14]=hold.SelectedIndex.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
  public bool routed;
  public bool OwnWear{get{return arm.Checked&&(pick[4].SelectedIndex!=0||pick[5].SelectedIndex!=0);}}
@@ -161,8 +211,7 @@ partial class Macros:Form {
  int gesture=motion.Push(received,a[0],a[1],a[2]);if(gesture>=0){if(until!=0)seen[gesture]++;else Run(gesture,false);}}
  }catch(SocketException){listen.Checked=false;}
  }
- static string ShortcutText(Keys k){return k==Keys.PageUp?"Page Up":k==Keys.PageDown?"Page Down":new KeysConverter().ConvertToString(k);}
- static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173?1:0)+(up?2:0)),UIntPtr.Zero);}
+ static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173||k==91?1:0)+(up?2:0)),UIntPtr.Zero);}
  async void Run(int k,bool test){
  if(until!=0)return;
  if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;
@@ -172,13 +221,19 @@ partial class Macros:Form {
  if(n==8&&shortcut[k]!=Keys.None)last.Text=last.Text.Replace("Custom shortcut",ShortcutText(shortcut[k]));
  if(n==7){home();return;}
  if(n==8&&shortcut[k]==Keys.None){last.Text="Choose a keyboard shortcut first.";return;}
- var mods=n==8?shortcut[k]:Keys.None;
- var list=new System.Collections.Generic.List<byte>();
- if((mods&Keys.Control)!=0)list.Add(17);if((mods&Keys.Alt)!=0)list.Add(18);if((mods&Keys.Shift)!=0)list.Add(16);
- list.Add(n==8?(byte)(mods&Keys.KeyCode):keys[n]);
  if(Control.ModifierKeys!=Keys.None){last.Text="Release modifier keys to run this action.";return;}
+ var list=new System.Collections.Generic.List<byte>();
+ if(n!=8){list.Add(keys[n]);
  foreach(byte key in list)SendKey(key,false);
- if(n==8)await System.Threading.Tasks.Task.Delay(80);
+ list.Reverse();foreach(byte key in list)SendKey(key,true);return;}
+ var mods=shortcut[k];
+ if((mods&Win)!=0)list.Add(91);
+ if((mods&Keys.Control)!=0)list.Add(17);if((mods&Keys.Alt)!=0)list.Add(18);if((mods&Keys.Shift)!=0)list.Add(16);
+ byte main=(byte)(mods&Keys.KeyCode);
+ foreach(byte key in list)SendKey(key,false);
+ SendKey(main,false);
+ await System.Threading.Tasks.Task.Delay(80);
+ SendKey(main,true);
  list.Reverse();foreach(byte key in list)SendKey(key,true);
  }
 }

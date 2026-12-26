@@ -1,4 +1,4 @@
-# AirBridge 0.9 for Windows 11 x64
+﻿# AirBridge 0.9 for Windows 11 x64
 
 ## Hold to gesture
 
@@ -24,3 +24,8 @@ To use the existing wear sensor, assign Remove one bud or Put it back and enable
 For another local motion source, leave the bundled tracker stopped. AirBridge does not read head pose directly from Bluetooth or install drivers. Turn on Local head tracker and send OpenTrack UDP data to 127.0.0.1 port 4242, six little-endian doubles in order X Y Z yaw pitch roll, angles in degrees. Center the source first. Start neutral for at least 200 ms. Tilt then center, nod twice, or turn both ways and center within 1.55 seconds. Default threshold is 20 degrees. Reverse left and right assignments if your tracker reverses roll. Review detected gestures before enabling live macros. Any local sender can supply pose data when listening.
 
 Start at sign-in and connecting when both buds are inserted are optional. The latter may take audio from another device. Battery alerts trigger at 10% or below. Neither noise-mode switching from Windows nor a motion driver is included.
+
+## Updates
+
+Home and the tray menu include Check for updates. The check is one read-only HTTPS GET. It does not download, replace files, install, elevate, or send a token. The embedded version string is Updates.Current in Updates.cs (currently 0.6; this README titles the build 0.9). The default address is https://api.github.com/repos/pdog47/AirBridge/releases/latest for origin https://github.com/pdog47/AirBridge.git. To use a different official URL, put one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe. A GitHub release uses the tag, the release page, and a download link only when that release has one file. Any other URL can return {"version":"0.7","notes":"https://...","download":"https://..."}. Open release notes and Open download page only open those HTTPS links.
+

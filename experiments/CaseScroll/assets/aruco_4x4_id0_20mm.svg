@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="215.9mm" height="279.4mm" viewBox="0 0 215.9 279.4">
+<rect width="215.9" height="279.4" fill="#ffffff"/>
+<text x="20" y="14" font-family="Arial, sans-serif" font-size="4.2" fill="#000000">CaseScroll ArUco tag, 4x4 dictionary, id 0</text>
+<text x="20" y="22" font-family="Arial, sans-serif" font-size="3.6" fill="#000000">Print at 100 percent. Do not fit to page.</text>
+<text x="20" y="30" font-family="Arial, sans-serif" font-size="3.6" fill="#000000">Black square and the scale bar must both measure 20 mm. Keep the white border.</text>
+<rect id="quiet" x="20.000000" y="48.000000" width="26.666667" height="26.666667" fill="#ffffff"/>
+<rect data-black="1" x="23.333333" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="26.666667" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="30.000000" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="33.333333" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="36.666667" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="51.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="23.333333" y="54.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="30.000000" y="54.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="54.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="23.333333" y="58.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="26.666667" y="58.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="33.333333" y="58.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="58.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="23.333333" y="61.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="26.666667" y="61.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="30.000000" y="61.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="61.333333" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="23.333333" y="64.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="26.666667" y="64.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="30.000000" y="64.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="36.666667" y="64.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="64.666667" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="23.333333" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="26.666667" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="30.000000" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="33.333333" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="36.666667" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<rect data-black="1" x="40.000000" y="68.000000" width="3.333333" height="3.333333" fill="#000000"/>
+<line data-crop="1" x1="12.500000" y1="48.000000" x2="18.500000" y2="48.000000" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="20.000000" y1="40.500000" x2="20.000000" y2="46.500000" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="48.166667" y1="48.000000" x2="54.166667" y2="48.000000" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="46.666667" y1="40.500000" x2="46.666667" y2="46.500000" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="12.500000" y1="74.666667" x2="18.500000" y2="74.666667" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="20.000000" y1="76.166667" x2="20.000000" y2="82.166667" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="48.166667" y1="74.666667" x2="54.166667" y2="74.666667" stroke="#000000" stroke-width="0.3"/>
+<line data-crop="1" x1="46.666667" y1="76.166667" x2="46.666667" y2="82.166667" stroke="#000000" stroke-width="0.3"/>
+<line id="scale-bar" x1="20.000000" y1="86.666667" x2="40.000000" y2="86.666667" stroke="#000000" stroke-width="0.8"/>
+<line x1="20.000000" y1="85.166667" x2="20.000000" y2="88.166667" stroke="#000000" stroke-width="0.4"/>
+<line x1="40.000000" y1="85.166667" x2="40.000000" y2="88.166667" stroke="#000000" stroke-width="0.4"/>
+<text x="20.000000" y="92.666667" font-family="Arial, sans-serif" font-size="3.6" fill="#000000">20 mm</text>
+<line x1="52.666667" y1="61.333333" x2="74.666667" y2="61.333333" stroke="#000000" stroke-width="0.5"/>
+<text x="52.666667" y="58.333333" font-family="Arial, sans-serif" font-size="3.4" fill="#000000">case goes here</text>
+<text x="52.666667" y="66.333333" font-family="Arial, sans-serif" font-size="3.4" fill="#000000">10 mm gap</text>
+<text x="20" y="102.666667" font-family="Arial, sans-serif" font-size="3.4" fill="#000000">Put the 45.2 mm case axis up and down in the camera. The tag top stays parallel to the case.</text>
+</svg>

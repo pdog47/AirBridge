@@ -1,0 +1,5 @@
+# Checked together on 2026-12-26, Windows x64, CPython 3.13.15.
+# Install these into experiments\CaseScroll\.venv only, not the system Python.
+mediapipe==1.5.0
+opencv-contrib-python==5.1.0.95
+numpy==2.5.5

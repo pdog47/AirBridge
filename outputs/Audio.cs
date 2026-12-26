@@ -54,15 +54,19 @@ interface Port{void a();void b();void c();void d();void e();void f();void g();vo
 [ComImport,Guid("28F54685-06FD-11D2-B27A-00A0C9223196"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface ControlKs{void Property(ref Property p,int size,IntPtr data,int len,out int count);}
 class ConnectAudio{
- public static void Request(bool probe){
+ public const int Reconnect=0,Disconnect=1,GetFlag=1;
+ public static void Request(bool probe){Send(probe,Reconnect);}
+ // id 1 is KSPROPERTY_ONESHOT_DISCONNECT GET. Returning does not mean the buds left or the phone took them. Pairing stays.
+ public static void Release(){Send(false,Disconnect);}
+ static void Send(bool probe,int id){
  var api=(Devices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
- string id=Audio.List(0,9).Where(x=>x.Value.ToLower().Contains("airpods")).OrderBy(x=>x.Value.Length).First().Key;
- Device ep;api.Get(id,out ep);object obj;Guid iid=typeof(Topology).GUID;ep.Activate(ref iid,23,IntPtr.Zero,out obj);
+ string device=Audio.List(0,9).Where(x=>x.Value.ToLower().Contains("airpods")).OrderBy(x=>x.Value.Length).First().Key;
+ Device ep;api.Get(device,out ep);object obj;Guid iid=typeof(Topology).GUID;ep.Activate(ref iid,23,IntPtr.Zero,out obj);
  Port port;((Topology)obj).Connector(0,out port);string filter;port.Other(out filter);
  Device dev;api.Get(filter,out dev);iid=typeof(ControlKs).GUID;dev.Activate(ref iid,23,IntPtr.Zero,out obj);
  var ks=(ControlKs)obj;
  if(probe)return;
- var prop=new Property{set=new Guid("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D"),flags=1,id=0};
+ var prop=new Property{set=new Guid("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D"),flags=GetFlag,id=id};
  int result;ks.Property(ref prop,24,IntPtr.Zero,0,out result);
  }}
 

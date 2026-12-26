@@ -7,6 +7,69 @@ using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
 
+struct Slot{public string prior,assigned;}
+static class Copy{
+ public const string Status="AirPods Pro   ·   Staying off this PC";
+ public const string Held="This PC will not grab AirPods again until you choose Connect. Your iPhone may need AirPods selected by hand. Pairing is unchanged.";
+ public const string Failed="Could not disconnect from this PC. Use Bluetooth settings if audio stays here. Pairing was not removed.";
+ public const string Restored="Previous output or mic was not restored. Check Sound settings. Your iPhone may need AirPods selected by hand. Pairing is unchanged.";
+ public static bool Claims(string s){
+ string t=s.ToLower();
+ foreach(string b in new[]{"success","handed","handoff","now on your","iphone has","back on your"})if(t.Contains(b))return true;
+ return false;}}
+static class Routing{
+ public static bool Blocked(bool stayOff){return stayOff;}
+ // null want restores prior only while that role is still our assignment and prior is still listed.
+ public static string Step(ref Slot slot,string current,string want,bool priorListed){
+ if(want==null){
+ string back=current==slot.assigned&&slot.prior!=null&&priorListed?slot.prior:null;
+ slot.assigned=slot.prior=null;return back;}
+ if(current==want)return null;
+ if(current!=slot.assigned)slot.prior=current;
+ slot.assigned=want;return want;}
+#if AIRBRIDGE_TEST
+ public static int SelfCheck(){
+ int bad=0;
+ var slot=new Slot{prior="speakers",assigned="pods"};
+ if(Step(ref slot,"pods",null,true)!="speakers"||slot.prior!=null||slot.assigned!=null)UiFit.Miss(ref bad,"restore prior");
+ slot=new Slot{prior="speakers",assigned="pods"};
+ if(Step(ref slot,"yeti",null,true)!=null||slot.prior!=null||slot.assigned!=null)UiFit.Miss(ref bad,"leave a device the user already changed");
+ slot=new Slot{prior="gone",assigned="pods"};
+ if(Step(ref slot,"pods",null,false)!=null||slot.prior!=null||slot.assigned!=null)UiFit.Miss(ref bad,"skip a missing prior");
+ slot=new Slot{prior=null,assigned=null};
+ if(Step(ref slot,"pods",null,false)!=null)UiFit.Miss(ref bad,"no prior to restore");
+ slot=new Slot{prior=null,assigned=null};
+ if(Step(ref slot,"speakers","pods",false)!="pods"||slot.prior!="speakers"||slot.assigned!="pods")UiFit.Miss(ref bad,"remember displaced device");
+ slot=new Slot{prior="speakers",assigned="pods"};
+ if(Step(ref slot,"pods","pods",true)!=null||slot.prior!="speakers"||slot.assigned!="pods")UiFit.Miss(ref bad,"already on target");
+ slot=new Slot{prior="speakers",assigned="pods"};
+ if(Step(ref slot,"pods","yeti",true)!="yeti"||slot.prior!="speakers"||slot.assigned!="yeti")UiFit.Miss(ref bad,"keep original prior");
+ if(!Blocked(true)||Blocked(false))UiFit.Miss(ref bad,"hold blocks routing");
+ if(ConnectAudio.Reconnect!=0||ConnectAudio.Disconnect!=1||ConnectAudio.GetFlag!=1)UiFit.Miss(ref bad,"property ids");
+ foreach(string s in new[]{Copy.Held,Copy.Failed,Copy.Restored,Copy.Status})if(Copy.Claims(s))UiFit.Miss(ref bad,"claims "+s);
+ if(Copy.Held.IndexOf("iPhone")<0||Copy.Restored.IndexOf("iPhone")<0||Copy.Held.IndexOf("Pairing")<0||Copy.Failed.IndexOf("Pairing")<0)UiFit.Miss(ref bad,"guidance");
+ if(Copy.Failed.IndexOf("Bluetooth")<0||Copy.Status.IndexOf("Staying off")<0)UiFit.Miss(ref bad,"status");
+ return bad;}
+#endif
+}
+#if AIRBRIDGE_TEST
+static class UiFit{
+ public static string Log=Path.Combine(Path.GetTempPath(),"airbridge-disconnect-test.txt");
+ public static void Note(string s){File.AppendAllText(Log,s+"\r\n");}
+ public static void Miss(ref int bad,string why){bad++;Note(why);}
+ public static int Check(Control item){
+ int n=0;var parent=item.Parent;
+ if(item.Left<0||item.Top<0||item.Right>parent.ClientSize.Width+1||item.Bottom>parent.ClientSize.Height+1){n++;Note(item.Text+" outside "+item.Bounds+" parent "+parent.ClientSize);}
+ foreach(Control other in parent.Controls){
+ if(other==item||!other.Visible)continue;
+ var r=Rectangle.Intersect(item.Bounds,other.Bounds);
+ if(r.Width>1&&r.Height>1){n++;Note(item.Text+" hits "+other.GetType().Name+" '"+other.Text+"' "+other.Bounds);}}
+ if(!(item is Label)&&item.PreferredSize.Width>item.Width+1){n++;Note(item.Text+" pref "+item.PreferredSize+" width "+item.Width);}
+ var wrapped=TextRenderer.MeasureText(item.Text,item.Font,new Size(Math.Max(1,item.Width-8),int.MaxValue),TextFormatFlags.WordBreak);
+ if(item is Label&&wrapped.Height>item.Height+2){n++;Note("text height "+wrapped.Height+" box "+item.Height+" "+item.Text);}
+ return n;}}
+#endif
+
 class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTime nextAttempt;
  void OpenMacros(){macros.Show();macros.WindowState=FormWindowState.Normal;macros.Activate();} Button connect;
  void OpenHome(){home.Show();home.WindowState=FormWindowState.Normal;home.Activate();}
@@ -16,7 +79,25 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  Popup popup;
  DateTime deadline,changed;
  bool routed;
+ void OpenSettings(){Process.Start(offerBluetooth?"ms-settings:bluetooth":"ms-settings:sound");}
+ async void DisconnectPc(){
+ if(leaving)return;
+ leaving=true;stayOff=true;offerBluetooth=false;
+ try{
+ bool restoreFailed=false;
+ var o=Audio.List(0);var i=Audio.List(1);
+ try{Route(0,null,o);}catch(Exception){restoreFailed=true;}
+ try{Route(1,null,i);}catch(Exception){restoreFailed=true;}
+ lastOut=null;lastMic=null;
+ try{await System.Threading.Tasks.Task.Run(()=>ConnectAudio.Release());}
+ catch(Exception ex){offerBluetooth=true;hint.Text=Copy.Failed+" ("+ex.HResult.ToString("X")+")";return;}
+ hint.Text=restoreFailed?Copy.Restored:Copy.Held;
+ }catch(Exception ex){offerBluetooth=true;hint.Text=Copy.Failed+" ("+ex.HResult.ToString("X")+")";}
+ finally{leaving=false;try{RefreshAudio(false);}catch(Exception){}}
+ }
  async void Connect(){
+ if(leaving)return;
+ stayOff=false;offerBluetooth=false;
  if(Audio.List(0).Values.Any(x=>x.ToLower().Contains("airpods"))){RefreshAudio(true);return;}
  if(DateTime.UtcNow<deadline)return;
  deadline=DateTime.UtcNow.AddSeconds(15);connect.Text="Connecting…";connect.Enabled=false;
@@ -34,7 +115,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  macros.routed=routed;
  if(battery.Count<0){lastWear=-1;macros.Wear(-1);}
  else if((DateTime.UtcNow-changed).TotalMilliseconds>=1200){
- if(macros.reconnect.Checked&&battery.Count==2&&lastWear!=2&&lastOut==null&&DateTime.UtcNow>=nextAttempt){nextAttempt=DateTime.UtcNow.AddSeconds(45);Connect();}
+ if(!Routing.Blocked(stayOff)&&macros.reconnect.Checked&&battery.Count==2&&lastWear!=2&&lastOut==null&&DateTime.UtcNow>=nextAttempt){nextAttempt=DateTime.UtcNow.AddSeconds(45);Connect();}
  lastWear=battery.Count;macros.Wear(lastWear);}
  if(!automatic.Checked||!routed||battery.Count<0||macros.OwnWear)wear.Reset();
  else if((DateTime.UtcNow-changed).TotalMilliseconds>=1200)wear.Change(battery.Count);
@@ -46,16 +127,21 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
  [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
  [STAThread]static void Main(){
+#if AIRBRIDGE_TEST
+ SetProcessDPIAware();Application.EnableVisualStyles();Environment.Exit(Probe());
+#else
  using(var single=new System.Threading.Mutex(false,"Local\\AirBridgeTray",out created)){
  if(!created)return;
- SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new Bridge());}}
+ SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new Bridge());}
+#endif
+ }
  static bool created;
  NotifyIcon tray=new NotifyIcon();
  Timer poll=new Timer{Interval=1500};
  Battery battery=new Battery();
  Label status,levels,output,input,hint;
- Button pods,yeti;
- bool external=true;
+ Button pods,yeti,leave,sound;
+ bool external=true,stayOff,offerBluetooth,leaving;
  string lastOut,lastMic;
  string[,] prior=new string[2,3], assigned=new string[2,3];
  Color ink=Color.FromArgb(26,37,48),blue=Color.FromArgb(0,103,178);
@@ -73,7 +159,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  public Bridge(){
  Text="AirBridge";Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;
  BackColor=Color.FromArgb(243,247,251);FormBorderStyle=FormBorderStyle.None;
- ClientSize=new Size(384,481);StartPosition=FormStartPosition.Manual;TopMost=true;ShowInTaskbar=false;
+ ClientSize=new Size(384,518);StartPosition=FormStartPosition.Manual;TopMost=true;ShowInTaskbar=false;
  TextAt("AirBridge",13,36,16,true);Action("Home",213,14,94,OpenHome).BringToFront();popup=new Popup(ShowPanel);
  Action("×",320,14,42,Hide);
  status=TextAt("",58,28,11,true);levels=TextAt("",87,26,9,false);
@@ -81,20 +167,28 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  TextAt("Microphone",196,23,9,true);
  pods=Action("AirPods Pro",22,226,165,()=>{external=false;RefreshAudio(true);});
  yeti=Action("Yeti Orb",197,226,165,()=>{external=true;RefreshAudio(true);});
- hint=TextAt("",272,48,9,false);
- connect=Action("Connect",22,421,165,Connect);
- automatic=new CheckBox{Text="Automatic ear detection",Checked=true,Bounds=new Rectangle(22,331,330,30)};
- Controls.Add(automatic);sensor=TextAt("",363,36,9,false);
- var tick=new Timer{Interval=150};tick.Tick+=(s,e)=>SensorTick();tick.Start();
+ hint=TextAt("",272,64,9,false);hint.AutoEllipsis=false;
+ leave=Action("Disconnect from this PC",22,420,340,DisconnectPc);
+ connect=Action("Connect",22,464,165,Connect);
+ automatic=new CheckBox{Text="Automatic ear detection",Checked=true,Bounds=new Rectangle(22,344,330,30)};
+ Controls.Add(automatic);sensor=TextAt("",376,36,9,false);
+ var tick=new Timer{Interval=150};tick.Tick+=(s,e)=>SensorTick();
+#if !AIRBRIDGE_TEST
+ tick.Start();
+#endif
  FormClosed+=(s,e)=>{tick.Stop();popup.Dispose();};
- Action("Sound settings",197,421,165,()=>Process.Start("ms-settings:sound"));
- Icon=MakeIcon();macros=new Macros(Icon,OpenHome);home=new Home(Icon,Connect,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros);tray.Icon=Icon;tray.Text=Text;tray.Visible=true;
+ sound=Action("Sound settings",197,464,165,OpenSettings);
+ Icon=MakeIcon();macros=new Macros(Icon,OpenHome);home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros);tray.Icon=Icon;tray.Text=Text;
  tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ShowPanel();};
  var menu=new ContextMenuStrip();menu.Items.Add("Home",null,(s,e)=>OpenHome());menu.Items.Add("Gestures && macros",null,(s,e)=>OpenMacros());
- menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
+ menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
  Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
  FormClosed+=(s,e)=>{poll.Stop();macros.Dispose();home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
- using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}battery.Update=(n,t)=>{try{BeginInvoke(new Action(()=>Observe(n,t)));}catch(InvalidOperationException){}};battery.Start();RefreshAudio(false);Position();Shown+=(s,e)=>BeginInvoke(new Action(()=>{Hide();if(!Environment.GetCommandLineArgs().Contains("--tray"))OpenHome();}));poll.Tick+=(s,e)=>RefreshAudio(false);poll.Start();
+ using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
+#if AIRBRIDGE_TEST
+ return;
+#endif
+ tray.Visible=true;battery.Update=(n,t)=>{try{BeginInvoke(new Action(()=>Observe(n,t)));}catch(InvalidOperationException){}};battery.Start();RefreshAudio(false);Position();Shown+=(s,e)=>BeginInvoke(new Action(()=>{Hide();if(!Environment.GetCommandLineArgs().Contains("--tray"))OpenHome();}));poll.Tick+=(s,e)=>RefreshAudio(false);poll.Start();
  }
  protected override bool ProcessCmdKey(ref Message m,Keys key){if(key==Keys.Escape){Hide();return true;}return base.ProcessCmdKey(ref m,key);}
  void Position(){var a=Screen.FromPoint(Cursor.Position).WorkingArea;Location=new Point(a.Right-Width-12,a.Bottom-Height-12);}
@@ -104,12 +198,10 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  void Route(int f,string id,Dictionary<string,string> list){
  for(int r=0;r<3;r++){
  string current=Audio.Current(f,r);
- if(id==null){
- if(current==assigned[f,r]&&prior[f,r]!=null&&list.ContainsKey(prior[f,r]))Audio.Set(prior[f,r],r);
- assigned[f,r]=prior[f,r]=null;continue;}
- if(current!=id){
- if(current!=assigned[f,r])prior[f,r]=current;
- Audio.Set(id,r);assigned[f,r]=id;}
+ var slot=new Slot{prior=prior[f,r],assigned=assigned[f,r]};
+ string set=Routing.Step(ref slot,current,id,slot.prior!=null&&list.ContainsKey(slot.prior));
+ prior[f,r]=slot.prior;assigned[f,r]=slot.assigned;
+ if(set!=null)Audio.Set(set,r);
  }}
  static string EndpointName(Dictionary<string,string> list,int f){string name;return list.TryGetValue(Audio.Current(f,0),out name)?name:"Unavailable";}
  void RefreshAudio(bool force){
@@ -118,24 +210,53 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  string a=Find(o,"airpods"),m=Find(i,"airpods"),y=Find(i,"yeti orb");
  if(a==null)external=true;
  string target=external?y:m;
- bool connected=a!=null&&lastOut==null;
- if(force||lastOut!=a)Route(0,a,o);
- if(force||connected||target!=lastMic)Route(1,target,i);
- lastOut=a;lastMic=target;
+ bool blocked=Routing.Blocked(stayOff);
+ bool connected=!blocked&&a!=null&&lastOut==null;
+ if(!blocked&&(force||lastOut!=a))Route(0,a,o);
+ if(!blocked&&(force||connected||target!=lastMic))Route(1,target,i);
+ if(!blocked){lastOut=a;lastMic=target;}
+ if(blocked){status.Text=Copy.Status;status.ForeColor=ink;connect.Enabled=!leaving;connect.Text="Connect";}
+ else{
  status.Text=a==null?"AirPods Pro   ·   Disconnected":"AirPods Pro   ·   Connected";
  status.ForeColor=a==null?ink:Color.SeaGreen;
- battery.Check();levels.Text=battery.Read();routed=a!=null&&Audio.Current(0,0)==a;
  if(a!=null){connect.Enabled=true;connect.Text="Use AirPods";deadline=DateTime.MinValue;}
- else if(DateTime.UtcNow>=deadline){connect.Enabled=true;connect.Text=deadline==DateTime.MinValue?"Connect":"Try again";}output.Text="Output    "+EndpointName(o,0);input.Text="Input        "+EndpointName(i,1);
- pods.Enabled=a!=null&&m!=null;yeti.Enabled=y!=null;
+ else if(DateTime.UtcNow>=deadline){connect.Enabled=true;connect.Text=deadline==DateTime.MinValue?"Connect":"Try again";}
+ hint.Text=a==null?"Put your AirPods in, then choose Connect.":external?"Yeti preferred for stereo. AirPods mic is optional for this connection.":"Playback switches to mono when an app uses the AirPods microphone.";}
+ if(leaving)connect.Enabled=false;
+ battery.Check();levels.Text=battery.Read();routed=a!=null&&Audio.Current(0,0)==a;
+ leave.Enabled=a!=null&&!leaving;leave.Text="Disconnect from this PC";output.Text="Output    "+EndpointName(o,0);input.Text="Input        "+EndpointName(i,1);
+ pods.Enabled=!blocked&&a!=null&&m!=null;yeti.Enabled=!blocked&&y!=null;
  string actual=Audio.Current(1,0);
  pods.BackColor=actual==m?blue:Color.White;pods.ForeColor=actual==m?Color.White:ink;
  yeti.BackColor=actual==y?blue:Color.White;yeti.ForeColor=actual==y?Color.White:ink;
- hint.Text=a==null?"Put your AirPods in, then choose Connect.":external?"Yeti preferred for stereo. AirPods mic is optional for this connection.":"Playback switches to mono when an app uses the AirPods microphone.";
- tray.Text="AirBridge • "+(a==null?"Disconnected":actual==m?"AirPods mic":actual==y?"Yeti Orb":"Connected");
- home.Sync(status.Text,levels.Text,output.Text,input.Text,sensor.Text,Audio.Current(0,0),connect,yeti,pods);if(!routed)wear.Reset();if(connected)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());
+ sound.Text=offerBluetooth?"Bluetooth settings":"Sound settings";
+ tray.Text="AirBridge • "+(blocked?"Staying off":a==null?"Disconnected":actual==m?"AirPods mic":actual==y?"Yeti Orb":"Connected");
+ home.Sync(status.Text,levels.Text,output.Text,input.Text,sensor.Text,Audio.Current(0,0),blocked?hint.Text:"",connect,leave,yeti,pods,offerBluetooth);if(!routed)wear.Reset();if(connected)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());
  
  }catch(Exception ex){hint.Text="Audio unavailable ("+ex.HResult.ToString("X")+"). Check Sound settings.";}}
+#if AIRBRIDGE_TEST
+ static int Probe(){
+ File.WriteAllText(UiFit.Log,"");
+ int bad=Routing.SelfCheck()+Updates.SelfCheck();
+ var bridge=new Bridge();
+ try{
+ bad+=UiFit.Check(bridge.leave);
+ bad+=UiFit.Check(bridge.connect);
+ bad+=UiFit.Check(bridge.sound);
+ bridge.sound.Text="Bluetooth settings";bad+=UiFit.Check(bridge.sound);
+ bridge.hint.Text=Copy.Held;bad+=UiFit.Check(bridge.hint);
+ bridge.hint.Text=Copy.Failed+" (0x80070057)";bad+=UiFit.Check(bridge.hint);
+ bridge.hint.Text=Copy.Restored;bad+=UiFit.Check(bridge.hint);
+ bad+=bridge.home.CheckLayout();
+ if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
+ }finally{
+ try{bridge.tray.Visible=false;}catch(Exception){}
+ try{bridge.home.Dispose();}catch(Exception){}
+ try{bridge.macros.Dispose();}catch(Exception){}
+ try{bridge.Dispose();}catch(Exception){}}
+ UiFit.Note("bad="+bad);
+ return bad;}
+#endif
 }
 
 

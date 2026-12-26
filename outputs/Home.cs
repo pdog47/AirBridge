@@ -5,7 +5,8 @@ using System.Diagnostics;
 
 class Home:Form {
  Label state,buds,route,mic,format,ear,history;
- Button link,usb,air;
+ Button link,drop,usb,air,settings,updates;
+ bool offer;
  CheckBox auto;
  ProgressBar meter;
  MonitorAudio monitor=new MonitorAudio();
@@ -21,17 +22,19 @@ class Home:Form {
  Button Btn(Control p,string title,int x,int y,int w,Action click){
  var b=new Button{Bounds=new Rectangle(x,y,w,36),Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=ink,Cursor=Cursors.Hand};
  b.FlatAppearance.BorderColor=Color.FromArgb(211,220,230);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
- public Home(Icon icon,Action connect,Action yeti,Action pods,CheckBox detection,Action macros){
+ void OpenSettings(){Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound");}
+ public Home(Icon icon,Action connect,Action leave,Action yeti,Action pods,CheckBox detection,Action macros){
  Icon=icon;Text="AirBridge";BackColor=Color.FromArgb(242,246,251);Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
- ClientSize=new Size(740,548);
+ ClientSize=new Size(740,620);
  Write(this,"Home",25,14,430,44,29,true);
  Btn(this,"Gestures && macros",369,19,190,macros);
- Btn(this,"Sound settings",572,19,142,()=>Process.Start("ms-settings:sound"));
+ settings=Btn(this,"Sound settings",572,19,142,OpenSettings);
  var top=Card(26,72,688,96);top.BackColor=Color.FromArgb(224,239,253);
  var image=new PictureBox{Image=icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(19,19,56,56)};top.Controls.Add(image);
- state=Write(top,"AirPods Pro",92,14,412,34,21,true);buds=Write(top,"",93,49,420,28,14,false);
- link=Btn(top,"Connect",519,29,148,connect);link.BackColor=accent;link.ForeColor=Color.White;
+ state=Write(top,"AirPods Pro",92,14,358,34,21,true);buds=Write(top,"",93,49,358,28,14,false);
+ link=Btn(top,"Connect",462,8,210,connect);link.Bounds=new Rectangle(462,8,210,36);link.BackColor=accent;link.ForeColor=Color.White;
+ drop=Btn(top,"Disconnect from this PC",462,52,210,leave);drop.Bounds=new Rectangle(462,52,210,36);
  var p=Card(26,182,337,179);Write(p,"Windows output",18,10,288,32,17,true);
  route=Write(p,"",18,48,300,26,14,false);format=Write(p,"",18,77,295,24,14,true);format.ForeColor=accent;
  meter=new ProgressBar{Bounds=new Rectangle(20,111,294,9),Style=ProgressBarStyle.Continuous};p.Controls.Add(meter);
@@ -46,18 +49,33 @@ class Home:Form {
  Write(r,"Remove one to pause. Return it within 45 seconds to resume supported players.",18,74,300,47,13,false);
  var t=Card(377,375,337,131);Write(t,"Stem controls",18,8,295,28,17,true);
  Write(t,"Squeeze once       Play or pause\nTwice / three times       Next / previous\nPress and hold       Listening mode or Siri",18,38,306,83,14,false);
- history=Write(this,"",26,512,692,28,13,false);
+ history=Write(this,"",26,512,692,44,13,false);history.AutoEllipsis=false;
+ updates=Btn(this,"Check for updates",26,568,210,()=>Updates.Show(this));
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  clock.Tick+=(s,e)=>{meter.Value=monitor.Read(id);format.Text=monitor.format;};
  VisibleChanged+=(s,e)=>clock.Enabled=Visible;
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  }
- public void Sync(string status,string levels,string output,string input,string sensor,string device,Button connect,Button y,Button a){
- if(state.Text!=status)history.Text=DateTime.Now.ToShortTimeString()+"    "+status;
+ public void Sync(string status,string levels,string output,string input,string sensor,string device,string note,Button connect,Button leave,Button y,Button a,bool bluetooth){
+ if(note!="")history.Text=note;
+ else if(state.Text!=status)history.Text=DateTime.Now.ToShortTimeString()+"    "+status;
  state.Text=status;buds.Text=levels;route.Text=output;mic.Text=input;ear.Text=sensor;id=device;
  link.Text=connect.Text;link.Enabled=connect.Enabled;
+ drop.Text=leave.Text;drop.Enabled=leave.Enabled;
+ offer=bluetooth;settings.Text=bluetooth?"Bluetooth settings":"Sound settings";
  usb.Enabled=y.Enabled;air.Enabled=a.Enabled;usb.BackColor=y.BackColor;usb.ForeColor=y.ForeColor;air.BackColor=a.BackColor;air.ForeColor=a.ForeColor;
  }
+#if AIRBRIDGE_TEST
+ public int CheckLayout(){
+ int n=0;
+ n+=UiFit.Check(drop);n+=UiFit.Check(link);
+ settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";
+ history.Text=Copy.Held;n+=UiFit.Check(history);
+ history.Text=Copy.Failed+" (0x80070057)";n+=UiFit.Check(history);
+ history.Text=Copy.Restored;n+=UiFit.Check(history);
+ n+=UiFit.Check(updates);
+ return n;}
+#endif
 }
 
 
