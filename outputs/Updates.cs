@@ -9,13 +9,13 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 // Read-only update check. One HTTPS GET. No download, file replace, installer, elevation, or extra query data.
-[assembly: System.Reflection.AssemblyVersion("0.9.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.9.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.9.1.0")]
 [assembly: System.Reflection.AssemblyTitle("AirBridge")]
 [assembly: System.Reflection.AssemblyProduct("AirBridge")]
 
 static class Updates {
- public const string Current = "0.9";
+ public const string Current = "0.9.1";
  // origin in .git/config is https://github.com/pdog47/AirBridge.git
  public const string DefaultUrl = "https://api.github.com/repos/pdog47/AirBridge/releases/latest";
  public const string SettingName = "AirBridge.release.url";
