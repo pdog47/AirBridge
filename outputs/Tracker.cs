@@ -43,7 +43,7 @@ partial class Macros {
  if(IsDisposed)return;
  if(wpods.Checked){
  if(!output.Contains("WPods ready")){info.Text="WPods service unavailable. No Bluetooth changes made.";return;}
- info.Text="WPods pipe available. Motion support unverified.";
+ info.Text="WPods available. Start tracker to calibrate AirPods Pro 3.";
  }else if(!output.Contains("status: openable")){
  info.Text=output.Contains("not openable: 50")?"AirPods detected. Windows error 50 — MagicAAP driver unavailable. Audio unchanged.":output.Contains("not openable")?"AAP interface unavailable or busy. Close any other tracker and retry.":"No AAP interface available. Check the AirPods connection and driver.";
  return;}
@@ -55,7 +55,7 @@ partial class Macros {
  testing=simulation;detected=false;motion=new Motion();arm.Checked=false;arm.Enabled=!simulation;
  listen.Checked=true;if(socket==null){info.Text="UDP 4242 is unavailable.";return;}
  listen.Enabled=false;
- bridge=OpenTracker(simulation?"airbridge-test":"bridge --host 127.0.0.1 --port 4242");
+ bridge=OpenTracker(simulation?"airbridge-test":"bridge --host 127.0.0.1 --port 4242"+(wpods.Checked?" --start-format devmotion6":""));
  bridge.BeginOutputReadLine();bridge.BeginErrorReadLine();
  start.Text="Stop tracker";start.Enabled=!simulation;
  info.Text=simulation?"Simulated motion only. Macros disabled.":"Waiting for motion. Face forward for calibration. Enable macros after checking readings.";
@@ -71,4 +71,3 @@ partial class Macros {
  }
  }
 }
-

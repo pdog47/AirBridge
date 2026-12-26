@@ -1,10 +1,10 @@
-﻿# AirBridge 0.6 for Windows 11 x64
+# AirBridge 0.7 for Windows 11 x64
 
 ## AAP Head Tracker
 
 Open Gestures & macros. Check AAP reads the interface status. Windows error 50 means Windows exposes a service but cannot open it with this driver setup. Test simulated nod exercises the bundled tracker and receiver without opening Bluetooth. It disarms live macros. It cannot verify physical gestures.
 
-Start tracker requires either WPods.Aap (default) or MagicAAP (uncheck Use WPods service). The WPods option does not install WPods. Its service requires adapter takeover and is absent on this PC. Check AAP checks pipe availability only. A single Bluetooth pairing named AirPods is required for that option. Another client may own the channel. AirBridge never closes other clients. The implementation follows FPNDev/wpods commit 30dc36d, src/WPods.Service/Protocol.cs. Tracker\\aap-headtracker.exe wpods-test exercises a private simulator only. Physical motion on Pro 3 remains unverified. It uses the upstream experimental defaults and local UDP 4242. Pro 3 (A3064) has not been verified by the upstream author. Face forward for calibration. Verify the angles before enabling live macros. Stop tracker requests graceful shutdown. Closing the editor hides it. Use Stop tracker or exit AirBridge to stop the bridge. No driver is bundled.
+Start tracker requires either WPods.Aap (default) or MagicAAP (uncheck Use WPods service). The WPods option does not install WPods. Its service requires adapter takeover and is running on the test PC. Check AAP checks pipe availability only. A single Bluetooth pairing named AirPods is required for that option. Another client may own the channel. AirBridge never closes other clients. The implementation follows FPNDev/wpods commit 30dc36d, src/WPods.Service/Protocol.cs. Tracker\aap-headtracker.exe wpods-test exercises a private simulator only. The WPods path uses devmotion6 service 16 and local UDP 4242. Live motion was verified on A3064. Use Recenter while facing forward and wait half a second before moving. The threshold in degrees is relative to this neutral pose. Pro 3 (A3064) has not been verified by the upstream author. Face forward for calibration. Verify the angles before enabling live macros. Stop tracker requests graceful shutdown. Closing the editor hides it. Use Stop tracker or exit AirBridge to stop the bridge. No driver is bundled.
 
 TrackerSource contains FIocker/aap-head-tracker at 767bbd37b93979084bdcc3e4dc9b9f13c72f82ce, GPL-3.0-only, with AirBridge changes on 2026-12-26 for stdin cancellation, simulated double nod and the optional WPods pipe transport. See TrackerSource/LICENSE and https://github.com/FIocker/aap-head-tracker. Rebuild from outputs using .NET SDK 9 with the tracker stopped.
 
@@ -18,7 +18,3 @@ To use the existing wear sensor, assign Remove one bud or Put it back and enable
 For another local motion source, leave the bundled tracker stopped. AirBridge does not read head pose directly from Bluetooth or install drivers. Turn on Local head tracker and send OpenTrack UDP data to 127.0.0.1 port 4242, six little-endian doubles in order X Y Z yaw pitch roll, angles in degrees. Center the source first. Start neutral for at least 200 ms. Tilt then center, nod twice, or turn both ways and center within 1.55 seconds. Default threshold is 20 degrees. Reverse left and right assignments if your tracker reverses roll. Review detected gestures before enabling live macros. Any local sender can supply pose data when listening.
 
 Start at sign-in and connecting when both buds are inserted are optional. The latter may take audio from another device. Battery alerts trigger at 10% or below. Neither noise-mode switching from Windows nor a motion driver is included.
-
-
-
-

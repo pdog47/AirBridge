@@ -10,13 +10,19 @@ using System.Diagnostics;
 class Motion {
  public int threshold=20;
  int stage,sign;
+ double neutralYaw,neutralPitch,neutralRoll;
+ bool centered;
+ public void Center(double y,double p,double r){neutralYaw=y;neutralPitch=p;neutralRoll=r;centered=true;stage=0;rest=-1;}
  long start,rest=-1,block;
  public int Push(long t,double yaw,double pitch,double roll){
  if(t<block)return -1;
+ if(!centered)Center(yaw,pitch,roll);
+ yaw=Math.IEEERemainder(yaw-neutralYaw,360);pitch-=neutralPitch;roll-=neutralRoll;
  bool center=Math.Max(Math.Abs(yaw),Math.Max(Math.Abs(pitch),Math.Abs(roll)))<threshold*.42;
  if(stage>0&&t-start>1550){stage=0;rest=-1;}
  if(stage==0){
- if(center){if(rest<0)rest=t;return -1;}
+ if(center){if(rest<0)rest=t;
+ if(t-rest>350){neutralYaw+=yaw*.04;neutralPitch+=pitch*.04;neutralRoll+=roll*.04;}return -1;}
  if(rest<0||t-rest<200){rest=-1;return -1;}
  if(Math.Abs(roll)>=threshold&&Math.Abs(yaw)<threshold&&Math.Abs(pitch)<threshold){stage=1;sign=roll>0?1:0;}
  else if(Math.Abs(pitch)>=threshold&&Math.Abs(yaw)<threshold){stage=2;sign=Math.Sign(pitch);}
@@ -60,7 +66,9 @@ partial class Macros:Form {
  Caption("Gestures & macros",22,12,370,45,19);
  arm=Toggle("Enable live macros",452,19,210);
  listen=Toggle("Local head tracker",24,63,183);
- Caption("Sensitivity",389,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(493,64,65,28)};Controls.Add(angle);Caption("degrees",565,64,90,28,10);
+ var reset=new Button{Text="Recenter",Bounds=new Rectangle(228,61,129,31),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
+ reset.Click+=(s,e)=>{motion=new Motion();last.Text="Face forward to set neutral position.";};Controls.Add(reset);
+ Caption("Threshold",389,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(493,64,65,28)};Controls.Add(angle);Caption("degrees",565,64,90,28,10);
  live=Caption("Head motion needs an OpenTrack sender on this PC (UDP 4242).",24,95,629,34,10);
  Caption("GESTURE",24,137,155,25,9);Caption("ACTION",187,137,160,25,9);Caption("KEYBOARD SHORTCUT",383,137,190,25,9);
  for(int i=0;i<6;i++){
@@ -108,11 +116,12 @@ partial class Macros:Form {
  IPEndPoint from=null;var a=Motion.Decode(socket.Receive(ref from));if(a==null)continue;
  received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;
  live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
+ if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
  int gesture=motion.Push(received,a[0],a[1],a[2]);if(gesture>=0)Run(gesture,false);}
  }catch(SocketException){listen.Checked=false;}
  }
  void Run(int k,bool test){
- if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;last.Text=(test?"Test   ":"Detected   ")+names[k]+"   →   "+actions[n];
+ if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;last.Text=DateTime.Now.ToLongTimeString()+(test?"  Test   ":"  Detected   ")+names[k]+"   →   "+actions[n];
  if(n==0||(!test&&(!arm.Checked||!routed)))return;
  if(n==7){home();return;}
  if(n==8&&shortcut[k]==Keys.None){last.Text="Choose a keyboard shortcut first.";return;}
@@ -125,4 +134,3 @@ partial class Macros:Form {
  list.Reverse();foreach(byte key in list)keybd_event(key,0,n==8?2u:3u,UIntPtr.Zero);
  }
 }
-
