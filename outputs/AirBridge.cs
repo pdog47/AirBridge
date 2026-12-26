@@ -371,6 +371,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bridge.hint.Text=Copy.Failed+" (0x80070057)";bad+=UiFit.Check(bridge.hint);
  bridge.hint.Text=Copy.Restored;bad+=UiFit.Check(bridge.hint);
  bad+=bridge.home.CheckLayout();
+ bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
  if(Updates.Current!="0.9")UiFit.Miss(ref bad,"version");
  }finally{

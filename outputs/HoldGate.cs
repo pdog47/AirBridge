@@ -28,7 +28,7 @@ partial class Macros {
  int KeyCode {get{return (int)Keys.F1+hold.SelectedIndex;}}
  bool Held(){return registered&&(GetAsyncKeyState(KeyCode)&0x8000)!=0;}
  void SetupGuard(){
- hold=new ComboBox{Bounds=new Rectangle(375,20,69,30),DropDownStyle=ComboBoxStyle.DropDownList};
+ hold=new ComboBox{Bounds=new Rectangle(340,20,72,30),DropDownStyle=ComboBoxStyle.DropDownList};
  for(int i=1;i<=11;i++)hold.Items.Add("F"+i);
  hold.SelectedIndex=7;Controls.Add(hold);
  hold.SelectedIndexChanged+=(s,e)=>{arm.Checked=false;Save();};

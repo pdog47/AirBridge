@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 class Home:Form {
  Label state,buds,route,mic,format,ear,history,listenNote;
- Button link,drop,usb,air,settings,updates,both,leftOnly,rightOnly;
+ Button link,drop,usb,air,settings,updates,both,leftOnly,rightOnly,gestures;
  bool offer;
  CheckBox auto;
  ProgressBar meter;
@@ -34,9 +34,9 @@ class Home:Form {
  setListen=listenMode;
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
  ClientSize=new Size(740,700);
- Write(this,"Home",25,14,430,44,29,true);
- Btn(this,"Gestures && macros",369,19,190,macros);
- settings=Btn(this,"Sound settings",572,19,142,OpenSettings);
+ Write(this,"Home",25,14,160,44,29,true);
+ gestures=Btn(this,"Gestures && macros",300,19,210,macros);
+ settings=Btn(this,"Sound settings",530,19,184,OpenSettings);
  var top=Card(26,72,688,96);top.BackColor=Color.FromArgb(224,239,253);
  var image=new PictureBox{Image=icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(19,19,56,56)};top.Controls.Add(image);
  state=Write(top,"AirPods Pro",92,14,358,34,21,true);buds=Write(top,"",93,49,358,28,14,false);
@@ -86,7 +86,9 @@ class Home:Form {
  public int CheckLayout(){
  int n=0;
  n+=UiFit.Check(drop);n+=UiFit.Check(link);
+ n+=UiFit.Check(gestures);
  settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";
+ n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);
  history.Text=Copy.Failed+" (0x80070057)";n+=UiFit.Check(history);
  history.Text=Copy.Restored;n+=UiFit.Check(history);

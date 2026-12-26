@@ -104,13 +104,13 @@ partial class Macros:Form {
  void ResetMotion(){motion=new Motion();nods=new DirectionalNods();}
  public Macros(Icon icon,Action show){
  home=show;Icon=icon;Text="AirBridge  •  Gestures & macros";Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,248,252);ForeColor=Color.FromArgb(26,43,65);
- ClientSize=new Size(676,742);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
- var title=Caption("Gestures & macros",22,12,270,45,19);title.UseMnemonic=false;
- arm=Toggle("Enable live macros",452,19,210);
+ ClientSize=new Size(700,742);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
+ var title=Caption("Gestures & macros",22,12,250,45,19);title.UseMnemonic=false;
+ arm=Toggle("Enable live macros",430,19,240);
  listen=Toggle("Local head tracker",24,63,183);
  var reset=new Button{Text="Recenter",Bounds=new Rectangle(228,61,129,31),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
  reset.Click+=(s,e)=>{ResetMotion();last.Text="Face forward to set neutral position.";};Controls.Add(reset);
- Caption("Threshold",389,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(493,64,65,28)};Controls.Add(angle);Caption("level",565,64,90,28,10);
+ Caption("Threshold",400,64,100,27,10);angle=new NumericUpDown{Minimum=10,Maximum=45,Value=20,Bounds=new Rectangle(504,64,65,28)};Controls.Add(angle);Caption("level",576,64,90,28,10);
  live=Caption("Head motion needs an OpenTrack sender on this PC (UDP 4242).",24,95,629,34,10);
  Caption("GESTURE",24,137,155,25,9);Caption("ACTION",187,137,160,25,9);Caption("KEYBOARD SHORTCUT",353,137,180,25,9);
  int[] defaults={3,2,1,4,0,0,0,0};
@@ -145,6 +145,13 @@ partial class Macros:Form {
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  Disposed+=(s,e)=>{timer.Stop();if(socket!=null)socket.Close();};
  }
+#if AIRBRIDGE_TEST
+ public int CheckLayout(){
+ int n=0;
+ n+=UiFit.Check(arm);n+=UiFit.Check(hold);n+=UiFit.Check(listen);n+=UiFit.Check(angle);
+ n+=UiFit.Check(pick[0]);n+=UiFit.Check(boxes[0]);
+ return n;}
+#endif
  static bool Normalize(Keys data,Keys previous,out Keys next){
  next=previous;Keys code=data&Keys.KeyCode;
  if(code==Keys.ShiftKey||code==Keys.ControlKey||code==Keys.Menu||code==Keys.LWin||code==Keys.RWin||code==Keys.Escape)return false;
