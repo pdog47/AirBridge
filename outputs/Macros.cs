@@ -124,31 +124,31 @@ partial class Macros:Form {
  last=Caption("Test runs the selected action. Live macros start disarmed.",24,435,632,36,10);
  reconnect=Toggle("Connect when both buds go in",24,481,322);
  var startup=Toggle("Start AirBridge at sign-in",365,481,291);
- Caption("Wear macros replace automatic pause and resume while enabled.",24,521,630,30,9);
+ SetupGuard();
  try{using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))startup.Checked=key!=null&&key.GetValue("AirBridge")!=null;}catch{}
  startup.Click+=(s,e)=>{try{using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
  if(startup.Checked)key.SetValue("AirBridge","\""+Application.ExecutablePath+"\" --tray");else key.DeleteValue("AirBridge",false);}}catch{startup.Checked=!startup.Checked;last.Text="Could not update startup."; }};
  listen.CheckedChanged+=(s,e)=>{if(socket!=null){socket.Close();socket=null;}motion=new Motion();received=-10000;
  if(listen.Checked)try{socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,4242));}catch{listen.Checked=false;last.Text="Port 4242 is busy.";}
  live.Text=listen.Checked?"Waiting for a local OpenTrack sender…":"Head motion needs an OpenTrack sender on this PC (UDP 4242).";};
- arm.CheckedChanged+=(s,e)=>{prev=-1;motion=new Motion();last.Text=arm.Checked?"Live macros enabled while AirPods are the current output.":"Live macros off";};
+ arm.CheckedChanged+=(s,e)=>RegisterGate();
  try{if(File.Exists(path)){var data=File.ReadAllLines(path);for(int i=0;i<6;i++){
  shortcut[i]=(Keys)int.Parse(data[2*i+1]);pick[i].SelectedIndex=int.Parse(data[2*i]);}
- angle.Value=int.Parse(data[12]);reconnect.Checked=bool.Parse(data[13]);}}catch{last.Text="Could not read all preferences.";}
+ angle.Value=int.Parse(data[12]);reconnect.Checked=bool.Parse(data[13]);if(data.Length>14)hold.SelectedIndex=int.Parse(data[14]);}}catch{last.Text="Could not read all preferences.";}
  Ready=true;angle.ValueChanged+=(s,e)=>Save();reconnect.CheckedChanged+=(s,e)=>Save();
  SetupTracker();using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  timer.Tick+=(s,e)=>Poll();timer.Start();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  Disposed+=(s,e)=>{timer.Stop();if(socket!=null)socket.Close();};
  }
- void Save(){if(!Ready)return;try{var data=new string[14];for(int i=0;i<6;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[12]=angle.Value.ToString();data[13]=reconnect.Checked.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
+ void Save(){if(!Ready)return;try{var data=new string[15];for(int i=0;i<6;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[12]=angle.Value.ToString();data[13]=reconnect.Checked.ToString();data[14]=hold.SelectedIndex.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
  public bool routed;
  public bool OwnWear{get{return arm.Checked&&(pick[4].SelectedIndex!=0||pick[5].SelectedIndex!=0);}}
  public void Wear(int n){
  if(!routed||n<0||!OwnWear){prev=-1;return;}
  int old=prev;prev=n;if(old==2&&n<2)Run(4,false);else if(old>=0&&old<2&&n==2)Run(5,false);}
  void Poll(){
- if(socket==null)return;
+ GateTick();if(socket==null)return;
  try{
  if(time.ElapsedMilliseconds-received>500&&received>=0){motion=new Motion();received=-10000;live.Text="Motion stream paused";}
  for(int i=0;i<20&&socket.Available>0;i++){
@@ -156,13 +156,18 @@ partial class Macros:Form {
  received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
  live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
  if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
- int gesture=motion.Push(received,a[0],a[1],a[2]);if(gesture>=0)Run(gesture,false);}
+ if(until!=0)frames++;
+ if(gate.Active&&!gate.Ready(received))continue;
+ int gesture=motion.Push(received,a[0],a[1],a[2]);if(gesture>=0){if(until!=0)seen[gesture]++;else Run(gesture,false);}}
  }catch(SocketException){listen.Checked=false;}
  }
  static string ShortcutText(Keys k){return k==Keys.PageUp?"Page Up":k==Keys.PageDown?"Page Down":new KeysConverter().ConvertToString(k);}
  static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173?1:0)+(up?2:0)),UIntPtr.Zero);}
  async void Run(int k,bool test){
- if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;last.Text=DateTime.Now.ToLongTimeString()+(test?"  Test   ":"  Detected   ")+names[k]+"   →   "+actions[n];
+ if(until!=0)return;
+ if(testing){if(k==2)detected=true;return;}int n=pick[k].SelectedIndex;
+ if(k<4&&!test&&(!arm.Checked||!routed||!Held()||!gate.Take(time.ElapsedMilliseconds))){last.Text="Preview only   •   "+names[k]+"   (no action)";return;}
+ last.Text=DateTime.Now.ToLongTimeString()+(test?"  Test   ":"  Detected   ")+names[k]+"   →   "+actions[n];
  if(n==0||(!test&&(!arm.Checked||!routed)))return;
  if(n==8&&shortcut[k]!=Keys.None)last.Text=last.Text.Replace("Custom shortcut",ShortcutText(shortcut[k]));
  if(n==7){home();return;}

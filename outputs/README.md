@@ -1,4 +1,10 @@
-# AirBridge 0.8 for Windows 11 x64
+# AirBridge 0.9 for Windows 11 x64
+
+## Hold to gesture
+
+Start tracker and check Enable live macros. F8 is reserved system-wide while enabled. Hold it still for a beat (160 ms), then perform a gesture and return to neutral before releasing. One action per press, 3.5 seconds maximum. Let go and press again for another gesture. Choose F1 through F11 to change the key. Changing it disarms macros. An unavailable key prevents arming. Live macros start off.
+
+The hold requirement applies to head movement only. Ear removal and insertion actions follow the live checkbox separately. Test buttons run explicitly. Desk test disables live macros for up to a minute and counts possible triggers without sending them. It leaves macros off. Compare desk counts and deliberate movements before adjusting sensitivity.
 
 ## AAP Head Tracker
 
