@@ -18,3 +18,9 @@ The tracker is a separate console process. Its modified GPL-3.0-only source, lic
 - Tested the simulated nod and the private WPods pipe simulator. Physical AirPods Pro 3 motion is unverified. AAP Head Tracker upstream only confirms Max 2. The MagicAAP driver is absent. Keep Secure Boot on.
 - Next milestone is a reversible Realtek compatibility test. Do not install a Bluetooth service as part of a normal build or test. WPods replaces the native adapter binding. [Reviewed WPods source](https://github.com/FPNDev/wpods/tree/30dc36db1c45aa4dbdfea1dbe67354eba6bac6ef).
 - Preferences, local hardware inventories, binaries, logs, SDK and third-party checkouts stay outside Git.
+
+## WPods preflight
+
+Release v0.4.5 has the same service and installer source as the reviewed checkout. Realtek 0BDA:B85C has no confirmed compatibility result. The service reinitializes Realtek radios after sleep. The automatic guard and uninstaller attempt native-driver restoration, but [issue 62](https://github.com/FPNDev/wpods/issues/62) documents a timeout on a different Realtek adapter. WPods is not installed.
+
+The original PC has a verified recovery archive in ignored work/Realtek-Recovery.zip, including the signed driver export and saved audio routes. It is machine-specific and unavailable to a fresh clone. Before a live trial verify a usable non-Bluetooth keyboard and mouse, an offline copy of the archive and an actual Windows recovery checkpoint. Recheck input, playback, microphone and sleep/resume after any changes. Keep Secure Boot enabled.
