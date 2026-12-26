@@ -10,13 +10,38 @@ using System.Diagnostics;
 class Motion {
  public int threshold=20;
  int stage,sign;
+ int nodStage;
+ double floorPitch,peakPitch;
+ long nodStart;
+ readonly System.Collections.Generic.Queue<Tuple<long,double>> pitches=new System.Collections.Generic.Queue<Tuple<long,double>>();
+ bool Nod(long t,double p){
+ double step=Math.Max(6,threshold*.35);
+ if(nodStage!=0 && t-nodStart>1550){nodStage=0;floorPitch=p;}
+ if(nodStage==0){
+ while(pitches.Count>0&&t-pitches.Peek().Item1>480)pitches.Dequeue();
+ pitches.Enqueue(Tuple.Create(t,p));floorPitch=p;
+ foreach(var sample in pitches)floorPitch=Math.Min(floorPitch,sample.Item2);
+ if(p-floorPitch>=step){pitches.Clear();nodStage=1;nodStart=t;peakPitch=p;}
+ }else if(nodStage==1||nodStage==3){
+ peakPitch=Math.Max(peakPitch,p);
+ if(peakPitch-p>=step){
+ if(nodStage==3){nodStage=0;floorPitch=p;return true;}
+ nodStage=2;floorPitch=p;
+ }
+ }else{
+ floorPitch=Math.Min(p,floorPitch);
+ if(t-nodStart>=220&&p-floorPitch>=step){peakPitch=p;nodStage=3;}
+ }
+ return false;
+ }
  double neutralYaw,neutralPitch,neutralRoll;
  bool centered;
  public void Center(double y,double p,double r){neutralYaw=y;neutralPitch=p;neutralRoll=r;centered=true;stage=0;rest=-1;}
  long start,rest=-1,block;
  public int Push(long t,double yaw,double pitch,double roll){
- if(t<block)return -1;
- if(!centered)Center(yaw,pitch,roll);
+ if(t<block){pitches.Clear();return -1;}
+ if(!centered){Center(yaw,pitch,roll);floorPitch=pitch;}
+ if(Nod(t,pitch)){stage=0;rest=-1;block=t+1150;return 2;}
  yaw=Math.IEEERemainder(yaw-neutralYaw,360);pitch-=neutralPitch;roll-=neutralRoll;
  bool center=Math.Max(Math.Abs(yaw),Math.Max(Math.Abs(pitch),Math.Abs(roll)))<threshold*.42;
  if(stage>0&&t-start>1550){stage=0;rest=-1;}
@@ -25,19 +50,19 @@ class Motion {
  if(t-rest>350){neutralYaw+=yaw*.04;neutralPitch+=pitch*.04;neutralRoll+=roll*.04;}return -1;}
  if(rest<0||t-rest<200){rest=-1;return -1;}
  if(Math.Abs(roll)>=threshold&&Math.Abs(yaw)<threshold&&Math.Abs(pitch)<threshold){stage=1;sign=roll>0?1:0;}
- else if(Math.Abs(pitch)>=threshold&&Math.Abs(yaw)<threshold){stage=2;sign=Math.Sign(pitch);}
+ else if(Math.Abs(pitch)>=threshold&&Math.Abs(yaw)<threshold)return -1;
  else if(Math.Abs(yaw)>=threshold){stage=4;sign=Math.Sign(yaw);}
  else return -1;
  start=t;return -1;
  }
  int result=-1;
  if(stage==1&&center&&t-start>=120)result=sign;
- else if(stage==2&&center)stage=3;
- else if(stage==3&&pitch*sign>=threshold&&t-start>=220)stage=5;
+
+
  else if(stage==4&&yaw*sign<=-threshold)stage=6;
- else if(stage==5&&center)result=2;
+
  else if(stage==6&&center)result=3;
- if(result>=0){stage=0;block=t+1400;rest=-1;}
+ if(result>=0){nodStage=0;stage=0;block=t+1400;rest=-1;}
  return result;
  }
  public static double[] Decode(byte[] bytes){
