@@ -208,24 +208,52 @@ partial class Macros:Form {
  public void Wear(int n){
  if(!routed||n<0||!OwnWear){prev=-1;return;}
  int old=prev;prev=n;if(old==2&&n<2)Run(4,false);else if(old>=0&&old<2&&n==2)Run(5,false);}
+ HeadDialController dial;bool dialOn;
+ public void BindDial(HeadDialController box){dial=box;}
+ public void ShowDialNote(string text){
+ if(string.IsNullOrEmpty(text))return;
+ if(last.Text!=text)last.Text=text;
+ if(live!=null&&live.Text!=text)live.Text=text;
+ if(info!=null&&info.Text!=text)info.Text=text;}
+ // Opens the existing UDP socket only. Does not check Enable live macros.
+ public string LiveDialStatus(){
+ if(socket==null&&!listen.Checked)listen.Checked=true;
+ if(socket==null)return "Tracking is unavailable. UDP 4242 is not open, so Head Dial cannot hear motion. Other macros stay off.";
+ if(received>=0&&time.ElapsedMilliseconds-received<=500)return null;
+ if(bridge==null)return "Tracking is unavailable until the local tracker is sending on UDP 4242. Other macros stay off.";
+ return "Head Dial is on, but no tracker samples are arriving. Other macros stay off.";}
  void FireGesture(int gesture){
  if(gesture<0)return;
  if(until!=0){if(gesture<seen.Length)seen[gesture]++;return;}
  Run(gesture,false);}
- void Poll(){
- GateTick();if(socket==null)return;
- try{
- if(time.ElapsedMilliseconds-received>500&&received>=0){ResetMotion();received=-10000;live.Text="Motion stream paused";}
- for(int i=0;i<20&&socket.Available>0;i++){
- IPEndPoint from=null;var a=Motion.Decode(socket.Receive(ref from));if(a==null)continue;
- received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
- live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
- if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
+ internal void CountGesturesOnly(){until=long.MaxValue/4;}
+ internal int GesturesSeen(int gesture){return gesture>=0&&gesture<seen.Length?seen[gesture]:-1;}
+ // True when the dial took the sample. Gestures, including nods, do not run.
+ internal bool OfferMotion(double yaw,double pitch,double roll,long stamp){
+ bool capture=dial!=null&&dial.Capture;
+ if(capture!=dialOn){ResetMotion();dialOn=capture;}
+ if(capture){dial.Consume(yaw,pitch,roll,stamp,bridge!=null&&wpods.Checked);return true;}
  if(until!=0)frames++;
- if(gate.Active&&!gate.Ready(received))continue;
- int gesture=motion.Push(received,a[0],a[1],a[2]);FireGesture(gesture);
- int dir=nods.Push(received,a[0],a[1],a[2]);
- if(dir==DirectionalNods.Down)FireGesture(6);else if(dir==DirectionalNods.Up)FireGesture(7);}
+ if(gate.Active&&!gate.Ready(stamp))return false;
+ int gesture=motion.Push(stamp,yaw,pitch,roll);FireGesture(gesture);
+ int dir=nods.Push(stamp,yaw,pitch,roll);
+ if(dir==DirectionalNods.Down)FireGesture(6);else if(dir==DirectionalNods.Up)FireGesture(7);
+ return false;}
+ void Poll(){
+ GateTick();
+ bool capture=dial!=null&&dial.Capture;
+ if(capture!=dialOn){ResetMotion();dialOn=capture;}
+ if(socket==null){
+  if(capture)ShowDialNote("Head Dial tracking is unavailable. UDP 4242 is not open. Other macros stay off.");
+  return;}
+ try{
+  if(time.ElapsedMilliseconds-received>500&&received>=0){ResetMotion();received=-10000;live.Text=capture?"Head Dial tracking paused. No samples. Other macros stay off.":"Motion stream paused";}
+  for(int i=0;i<20&&socket.Available>0;i++){
+   IPEndPoint from=null;var a=Motion.Decode(socket.Receive(ref from));if(a==null)continue;
+   received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
+   live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
+   if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
+   if(OfferMotion(a[0],a[1],a[2],received))continue;}
  }catch(SocketException){listen.Checked=false;}
  }
  static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173||k==91?1:0)+(up?2:0)),UIntPtr.Zero);}

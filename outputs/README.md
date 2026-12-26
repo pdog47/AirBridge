@@ -1,5 +1,25 @@
 ﻿# AirBridge 0.9.1 for Windows 11 x64
 
+## Head Dial
+
+Right-click the tray icon and choose Head Dial demo first. The wheel turns through the commands on its own. A highlighted choice stays on the wheel and is marked not sent, so volume and playback stay as they are.
+
+Live mode needs a tracker already sending OpenTrack data to 127.0.0.1 port 4242. In Gestures & macros, use Start tracker, or turn on Local head tracker and leave another sender running. Enable live macros can stay off. Head Dial uses that same UDP socket. Face forward when the wheel opens. The first sample is center. If port 4242 is closed or no samples arrive, the tray says tracking is unavailable and the other head macros stay off.
+
+Ctrl+Alt+D toggles the live wheel. The tray item is Head Dial (Ctrl+Alt+D). If another program already owns that shortcut, AirBridge says so. Open the live wheel from the tray menu.
+
+Hold a look for 800 ms to choose once. A move under about 12 degrees does nothing. Return near center before the next choice. A gap longer than half a second drops the hold and does not choose.
+
+Six wedges run clockwise from the top: volume up, next track, play/pause, volume down, previous track, and mute. Look up for volume up, up and right for next track, straight right for play/pause, down for volume down, down and left for previous track, and straight left for mute. The clockwise edge of a wedge belongs to the next command.
+
+Left and right move one wedge. From a blank wheel, Right starts on Next track and Left starts on Mute. Up jumps to volume up. Down jumps to volume down. Enter, Space, or a click chooses. In live mode that sends the matching Windows media key.
+
+Esc hides the wheel. Clicking another window hides it too. Press Ctrl+Alt+D again to close live mode.
+
+If the tracker is quiet, the arrow keys, Enter, and a click still choose on the live wheel and still send the media key. Use the demo when you want the wheel with nothing sent. While the wheel is open, tilt, nod, and shake stay off so one motion is not also a macro. Wear-sensor actions stay separate. Head Dial does not change speaker or microphone routing.
+
+AirPods motion for this wheel was not rechecked on hardware, including which way a chin-down nod reads. A bad or stale sample cannot choose. One hold chooses once. The demo never sends keys.
+
 ## Hold to gesture
 
 Start tracker and check Enable live macros. F8 is reserved system-wide while enabled. Hold it still for a beat (160 ms), then perform a gesture and return to neutral before releasing. One action per press, 3.5 seconds maximum. Let go and press again for another gesture. Choose F1 through F11 to change the key. Changing it disarms macros. An unavailable key prevents arming. Live macros start off.

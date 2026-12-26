@@ -234,6 +234,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
  [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
+ [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr hwnd,int id,uint flags,uint key);
+ [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr hwnd,int id);
  [STAThread]static void Main(){
 #if AIRBRIDGE_TEST
  SetProcessDPIAware();Application.EnableVisualStyles();Environment.Exit(Probe());
@@ -244,6 +246,11 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
 #endif
  }
  static bool created;
+ const int dialHotId=782;
+ const uint dialHotMods=0x0001|0x0002|0x4000;
+ HeadDialController headDial;
+ bool headDialLive,dialHotkeyOn;
+ IntPtr dialHwnd;
  NotifyIcon tray=new NotifyIcon();
  Timer poll=new Timer{Interval=1500};
  Battery battery=new Battery();
@@ -286,20 +293,46 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
 #endif
  FormClosed+=(s,e)=>{tick.Stop();popup.Dispose();};
  sound=Action("Sound settings",197,464,165,OpenSettings);
- Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
+ Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);dialHwnd=Handle;headDial=new HeadDialController(this);macros.BindDial(headDial);home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
  tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ShowPanel();};
  var menu=new ContextMenuStrip();menu.Items.Add("Home",null,(s,e)=>OpenHome());menu.Items.Add("Gestures && macros",null,(s,e)=>OpenMacros());
+ menu.Items.Add("Head Dial (Ctrl+Alt+D)",null,(s,e)=>ToggleHeadDial());menu.Items.Add("Head Dial demo",null,(s,e)=>OpenHeadDialDemo());
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
  Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
- FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();macros.Dispose();home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
+ FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();macros.Dispose();if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
  return;
 #endif
- tray.Visible=true;battery.Update=(n,t)=>{try{BeginInvoke(new Action(()=>Observe(n,t)));}catch(InvalidOperationException){}};battery.Start();RefreshAudio(false);Position();Shown+=(s,e)=>BeginInvoke(new Action(()=>{Hide();if(!Environment.GetCommandLineArgs().Contains("--tray"))OpenHome();}));poll.Tick+=(s,e)=>RefreshAudio(false);poll.Start();
+ tray.Visible=true;RegisterDialHotkey();battery.Update=(n,t)=>{try{BeginInvoke(new Action(()=>Observe(n,t)));}catch(InvalidOperationException){}};battery.Start();RefreshAudio(false);Position();Shown+=(s,e)=>BeginInvoke(new Action(()=>{Hide();if(!Environment.GetCommandLineArgs().Contains("--tray"))OpenHome();}));poll.Tick+=(s,e)=>RefreshAudio(false);poll.Start();
  guardPoll.Tick+=(s,e)=>{try{if(lastPlan!=null)GuardStremio(lastPlan,AppAudioRouting.Devices());}catch{}};guardPoll.Start();
  }
  protected override bool ProcessCmdKey(ref Message m,Keys key){if(key==Keys.Escape){Hide();return true;}return base.ProcessCmdKey(ref m,key);}
+ protected override void WndProc(ref Message m){
+  if(m.Msg==0x312&&m.WParam.ToInt32()==dialHotId){if(dialHotkeyOn)ToggleHeadDial();return;}
+  base.WndProc(ref m);}
+ protected override void OnHandleDestroyed(EventArgs e){UnregisterDialHotkey();base.OnHandleDestroyed(e);}
+ void RegisterDialHotkey(){
+  if(dialHotkeyOn)return;
+  dialHwnd=Handle;
+  dialHotkeyOn=RegisterHotKey(dialHwnd,dialHotId,dialHotMods,(uint)Keys.D);
+  if(!dialHotkeyOn)ExplainDial("Ctrl+Alt+D is already in use. Open Head Dial from the tray menu.");}
+ void UnregisterDialHotkey(){if(!dialHotkeyOn)return;UnregisterHotKey(dialHwnd,dialHotId);dialHotkeyOn=false;}
+ void ToggleHeadDial(){
+  if(!ToggleHeadDialCore())return;
+  string note=macros==null?null:macros.LiveDialStatus();
+  if(note!=null)ExplainDial(note);}
+ internal bool ToggleHeadDialCore(){
+  if(headDial==null)return false;
+  bool wasLive=headDialLive&&headDial.IsOpen;
+  headDial.ToggleLive();
+  if(wasLive&&!headDial.IsOpen){headDialLive=false;return false;}
+  headDialLive=headDial.IsOpen;
+  return headDialLive;}
+ void OpenHeadDialDemo(){if(headDial==null)return;headDial.OpenDemo();headDialLive=false;}
+ void ExplainDial(string text){
+  try{if(tray!=null&&tray.Visible)tray.ShowBalloonTip(4500,"Head Dial",text,ToolTipIcon.Info);}catch(Exception){}
+  if(macros!=null)macros.ShowDialNote(text);}
  void Position(){var a=Screen.FromPoint(Cursor.Position).WorkingArea;Location=new Point(a.Right-Width-12,a.Bottom-Height-12);}
  void ShowPanel(){Position();Show();Activate();}
  static string Find(Dictionary<string,string> list,string pattern){
@@ -374,11 +407,13 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
  if(Updates.Current!="0.9.1")UiFit.Miss(ref bad,"version");
+ bad+=HeadDialLive.CheckHotkey(bridge);
  }finally{
  try{bridge.tray.Visible=false;}catch(Exception){}
  try{bridge.guardPoll.Stop();}catch(Exception){}
  try{bridge.home.Dispose();}catch(Exception){}
  try{bridge.macros.Dispose();}catch(Exception){}
+ try{if(bridge.headDial!=null){bridge.headDial.Dispose();bridge.headDial=null;}}catch(Exception){}
  try{bridge.Dispose();}catch(Exception){}}
  UiFit.Note("bad="+bad);
  return bad;}
