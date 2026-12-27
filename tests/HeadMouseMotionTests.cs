@@ -27,6 +27,7 @@ class HeadMouseMotionTests {
   CalibrationValidation();
   CalibratedSteering();
   CalibrationSurvives();
+  ObserveOnlyCalibration();
   if (bad==0) Console.WriteLine("PASS "+checks);
   else Console.WriteLine("bad="+bad+" checks="+checks);
   return bad;
@@ -492,6 +493,72 @@ class HeadMouseMotionTests {
   Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "get after failed recapture");
   EqDouble(rMin, -30, "old right min kept");
   EqDouble(rMax, 30, "old right max kept");
+ }
+
+ // Observe feeds the capture window without steering, so calibration can run
+ // before Head Mouse is on. The sweep must land, the pointer must not move,
+ // and observing outside a capture window must do nothing.
+ static void ObserveOnlyCalibration() {
+  HeadMouseMotion m=new HeadMouseMotion();
+  m.SetScreenSpan(1920,1080);
+  Check(!m.EndCalibration(), "no capture without begin");
+
+  byte[] packet=new byte[48];
+  for (int i=0; i<60; i++) {
+   PutDouble(packet, 24, 5+i*0.7);
+   PutDouble(packet, 32, -12+i*0.4);
+   PutDouble(packet, 40, 5+i*0.7);
+   m.Observe(packet,true);
+  }
+  Check(!m.EndCalibration(), "observe without begin captures nothing");
+
+  m=new HeadMouseMotion();
+  m.BeginCalibration();
+  for (int i=0; i<60; i++) {
+   PutDouble(packet, 24, 5+i*0.7);
+   PutDouble(packet, 32, -12+i*0.4);
+   PutDouble(packet, 40, 5+i*0.7);
+   m.Observe(packet,true);
+  }
+  Check(m.EndCalibration(), "observed sweep calibrates");
+  Check(m.HasCalibration, "observed sweep has range");
+  double rMin, rMax, pMin, pMax;
+  Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "observed get");
+  Check(rMax-rMin>10&&pMax-pMin>8, "observed spans wide enough");
+
+  // Observed samples never steer: Update was never called, so a fresh neutral
+  // is the only output and no pixels leave the motion.
+  int dx, dy;
+  bool moved=m.Update(0, 0, 0, 20, true, out dx, out dy);
+  Check(!moved, "observe never made the first steering sample non-neutral");
+  No(dx, dy, "observe emitted no pixels");
+
+  // Invalid packets are ignored mid-capture.
+  m=new HeadMouseMotion();
+  m.BeginCalibration();
+  for (int i=0; i<60; i++) {
+   PutDouble(packet, 24, 5+i*0.7);
+   PutDouble(packet, 32, -12+i*0.4);
+   PutDouble(packet, 40, 5+i*0.7);
+   m.Observe(packet,true);
+  }
+  m.Observe(null,true);
+  m.Observe(new byte[47],true);
+  Check(m.EndCalibration(), "bad packets did not spoil the observed sweep");
+
+  // Non-WPods: yaw is ignored, roll sweeps the right axis.
+  m=new HeadMouseMotion();
+  m.BeginCalibration();
+  for (int i=0; i<60; i++) {
+   PutDouble(packet, 24, 100+i*0.5);
+   PutDouble(packet, 32, -12+i*0.4);
+   PutDouble(packet, 40, 5+i*0.7);
+   m.Observe(packet,false);
+  }
+  Check(m.EndCalibration(), "non-wpods observed sweep calibrates");
+  Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "non-wpods observed get");
+  EqDouble(rMin, 5.0, "non-wpods observed right min");
+  EqDouble(rMax, 5+59*0.7, "non-wpods observed right max");
  }
 
  static void CalibrationValidation() {

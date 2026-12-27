@@ -177,6 +177,10 @@ public sealed class HeadMouseController {
 
  public bool EndCalibration() { return motion.EndCalibration(); }
 
+ // Feeds the calibration capture without steering or clicking, for calibrating
+ // before Head Mouse is on. See HeadMouseMotion.Observe.
+ public void ObservePacket(byte[] packet, bool wpods) { motion.Observe(packet,wpods); }
+
  public bool HasCalibration { get { return motion.HasCalibration; } }
 
  public bool GetCalibration(out double rightMin, out double rightMax, out double pitchMin, out double pitchMax) {

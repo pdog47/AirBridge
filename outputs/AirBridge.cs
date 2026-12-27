@@ -379,8 +379,9 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   SyncHeadMouseUi();}
  void StartHeadMouseCalibration(){
   if(macros==null)return;
-  if(!macros.HeadMouseOn){ExplainHeadMouse("Turn on Head Mouse first, then calibrate.");return;}
   if(calibrating)return;
+  string why;
+  if(!macros.CanStartHeadMouse(out why)){ExplainHeadMouse(why);return;}
   if(!macros.BeginHeadMouseCalibration()){ExplainHeadMouse("Calibration could not start.");return;}
   calibrating=true;SyncHeadMouseUi();
   ExplainHeadMouse("Look all around your screen now - left edge, right edge, top, bottom. The result arrives in a few seconds.");
@@ -412,7 +413,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  void SyncHeadMouseUi(){
   bool on=macros!=null&&macros.HeadMouseOn;
   if(headMouseItem!=null){headMouseItem.Checked=on;headMouseItem.Text=on?"Head Mouse (on)":"Head Mouse (off)";}
-  if(calibrateItem!=null)calibrateItem.Enabled=on&&!calibrating;
+  if(calibrateItem!=null)calibrateItem.Enabled=!calibrating;
   ApplyTrayText();}
  void ApplyTrayText(){
   if(tray==null)return;
@@ -532,7 +533,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.11.2")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.11.3")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

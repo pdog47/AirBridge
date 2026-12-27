@@ -1,4 +1,4 @@
-﻿# AirBridge 0.11.2 for Windows 11 x64
+﻿# AirBridge 0.11.3 for Windows 11 x64
 
 ## Head Mouse
 
@@ -10,7 +10,7 @@ To enable, face forward, then right-click the tray icon and choose Head Mouse (o
 
 Hold Space to freeze the pointer and get ready to click. The pointer holds its point; if a quick right swing already slipped the pointer, it steps back to where the pointer was before that swing. With Space held, a right head tilt and back sends one left click at the held point. Another tilt can click again once the detector resets. Release Space to steer again. Any tilt still in progress on release is cancelled and does not click, and steering resumes from where your head rests then without a jump. Space is read as a normal key, so the program you are typing in still receives it.
 
-Calibrate Head Mouse is in the tray menu while Head Mouse is on. Choose it, then look all around your screen, left edge to right edge and top to bottom, for a few seconds. AirBridge stores your head range in AirBridge.headmouse.txt beside the exe and rescales steering so full head travel reaches the whole screen, with extra gain near the edges of your range. A calibration that does not capture enough travel is discarded and the previous range stays.
+Calibrate Head Mouse is in the tray menu, and it works before Head Mouse is on. Turn Head Mouse off, choose Calibrate Head Mouse, then look all around your screen, left edge to right edge and top to bottom, for a few seconds; the pointer does not move during the capture. AirBridge stores your head range in AirBridge.headmouse.txt beside the exe and, once you turn Head Mouse on, rescales steering so full head travel reaches the whole screen, with extra gain near the edges of your range. You can also calibrate while Head Mouse is on; steering then keeps working during the capture. A calibration that does not capture enough travel is discarded and the previous range stays.
 
 While Head Mouse is on, the tilt, double nod, shake, nod down and nod up shortcuts are paused, so a movement is not also a gesture. Wear-sensor actions stay separate. Head Mouse and Head Dial do not run together. Turning on Head Mouse closes Head Dial, and Head Dial will not open while Head Mouse is on.
 
@@ -67,7 +67,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.11.2 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.11.3 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

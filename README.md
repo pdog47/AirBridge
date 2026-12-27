@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.3
+
+Calibrate Head Mouse now works before the mode is on, the way it should have from the start. Leave Head Mouse off, choose Calibrate Head Mouse from the tray, look all around your screen for a few seconds (the pointer stays put), then turn Head Mouse on. The stored range rescales steering to the full screen with edge gain. Steering, calibration and the tilt click are otherwise unchanged from 0.11.2.
+
 ## Release 0.11.2
 
 Head Mouse gets a calibration pass and a new click gesture. Choose Calibrate Head Mouse from the tray while Head Mouse is on, then look all around your screen for a few seconds; the app stores your head range in `AirBridge.headmouse.txt` beside the exe and rescales steering so full travel reaches the whole screen, with extra gain near the edges. The click is now a right head tilt: hold Space to freeze the pointer, tilt your head right and back to click there, then release Space to steer again. The nod click is gone.

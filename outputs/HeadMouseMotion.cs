@@ -39,6 +39,11 @@ using System;
 // GetCalibration copies it back. Reset and every internal reset keep the stored
 // range, the screen span and the capture window; only BeginCalibration starts a
 // fresh capture and only a successful EndCalibration replaces the range.
+//
+// Observe feeds the capture window without steering. It exists so the app can
+// calibrate before Head Mouse is on: while the mode is off, samples are observed
+// only, the pointer never moves, and a successful capture is stored for the
+// next enable. Invalid packets are ignored.
 class HeadMouseMotion {
  public const double DeadZoneDeg=0.5, PixelsPerDeg=10, SmoothMs=45, MaxPixelsPerSec=900, MaxOwedPx=1800;
  public const long StaleMs=500;
@@ -153,6 +158,19 @@ class HeadMouseMotion {
   dx=dy=0;
   if (packet==null||packet.Length!=48) { Reset(); return false; }
   return Update(BitConverter.ToDouble(packet,24),BitConverter.ToDouble(packet,32),BitConverter.ToDouble(packet,40),nowMs,wpods,out dx,out dy);
+ }
+
+ // Calibration-only feed. While a capture window is open this adds the sample to
+ // the running min/max and emits no pointer motion, so calibration can run with
+ // Head Mouse off. Outside a capture window it does nothing.
+ public void Observe(byte[] packet, bool wpods) {
+  if (!capturing) return;
+  if (packet==null||packet.Length!=48) return;
+  double yaw=BitConverter.ToDouble(packet,24), pitch=BitConverter.ToDouble(packet,32), roll=BitConverter.ToDouble(packet,40);
+  if (Bad(yaw)||Bad(pitch)||Bad(roll)) return;
+  double left=wpods?yaw+roll:-roll;
+  if (Bad(left)) return;
+  Track(Wrap180(-left),pitch);
  }
 
  double PixelsRight(double right) {

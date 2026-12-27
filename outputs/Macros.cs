@@ -217,7 +217,7 @@ partial class Macros:Form {
  // Stopwatch stamp and the same WPods flag the dial and gestures use.
  HeadMouseController headMouse;
  readonly object headMouseLock=new object();
- bool headMouseOn,headMouseWpods;
+ bool headMouseOn,headMouseWpods,headMouseCalibrating;
 #if AIRBRIDGE_TEST
  bool testTrackingOpen;
  int appliedCount;
@@ -229,7 +229,7 @@ partial class Macros:Form {
  // and Head Mouse stays off. Null is treated the same way.
  public Func<bool> HeadMouseHotkey;
  public void BindDial(HeadDialController box){dial=box;}
- void ResetHeadMouse(){lock(headMouseLock){if(headMouse!=null)headMouse.Reset();}}
+ void ResetHeadMouse(){lock(headMouseLock){headMouseCalibrating=false;if(headMouse!=null)headMouse.Reset();}}
  void NotifyHeadMouse(bool on,string note){
  if(!string.IsNullOrEmpty(note))ShowDialNote(note);
  var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
@@ -257,15 +257,26 @@ partial class Macros:Form {
  DisableHeadMouse("Head Mouse stopped.",true);}
  public void StopHeadMouseQuiet(){
  headMouseOn=false;
- try{lock(headMouseLock){if(headMouse!=null)headMouse.Reset();}}catch{}
+ try{lock(headMouseLock){headMouseCalibrating=false;if(headMouse!=null)headMouse.Reset();}}catch{}
  try{gate.Release();}catch{}}
- // Calibration. Begin opens a capture window while steering keeps working
- // unchanged; End closes it and returns whether the capture was wide enough.
+ // Calibration. Begin opens a capture window; with Head Mouse on, steering keeps
+ // working unchanged, and with Head Mouse off samples are observed only (see
+ // OfferHeadMouse), so the range can be learned before the mode is turned on.
+ // End closes the window and returns whether the capture was wide enough.
  // Has/Get/Set carry the stored head range across runs; the app persists it.
  public bool BeginHeadMouseCalibration(){
- lock(headMouseLock){if(!headMouseOn||headMouse==null)return false;headMouse.BeginCalibration();return true;}}
+ lock(headMouseLock){
+  if(headMouseCalibrating)return false;
+  if(headMouse==null)headMouse=new HeadMouseController();
+  headMouseCalibrating=true;
+  headMouse.BeginCalibration();
+  return true;}}
  public bool EndHeadMouseCalibration(){
- lock(headMouseLock){if(headMouse==null)return false;return headMouse.EndCalibration();}}
+ lock(headMouseLock){
+  headMouseCalibrating=false;
+  if(headMouse==null)return false;
+  return headMouse.EndCalibration();}}
+ public bool HeadMouseCalibrating{get{lock(headMouseLock){return headMouseCalibrating;}}}
  public bool HasHeadMouseCalibration{
  get{lock(headMouseLock){return headMouse!=null&&headMouse.HasCalibration;}}}
  public bool GetHeadMouseCalibration(out double rightMin,out double rightMax,out double pitchMin,out double pitchMax){
@@ -273,27 +284,35 @@ partial class Macros:Form {
  lock(headMouseLock){if(headMouse==null)return false;return headMouse.GetCalibration(out rightMin,out rightMax,out pitchMin,out pitchMax);}}
  public void SetHeadMouseCalibration(double rightMin,double rightMax,double pitchMin,double pitchMax){
  lock(headMouseLock){if(headMouse!=null)headMouse.SetCalibration(rightMin,rightMax,pitchMin,pitchMax);}}
- bool CanStartHeadMouse(out string why){
+ public bool CanStartHeadMouse(out string why){
  why=null;
  if(IsDisposed){why="Head Mouse is unavailable.";return false;}
- if(testing){why="Simulated motion only. Stop the simulation before turning on Head Mouse.";return false;}
- if(until!=0){why="Finish desk test before turning on Head Mouse.";return false;}
- if(dial!=null&&dial.Capture){why="Turn off Head Dial before turning on Head Mouse.";return false;}
+ if(testing){why="Simulated motion only. Stop the simulation first.";return false;}
+ if(until!=0){why="Finish the desk test first.";return false;}
+ if(dial!=null&&dial.Capture){why="Turn off Head Dial first.";return false;}
 #if AIRBRIDGE_TEST
  if(testTrackingOpen&&socket==null){
-  if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker, then turn on Head Mouse.";return false;}
+  if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker first.";return false;}
   return true;}
 #endif
  if(socket==null&&!listen.Checked)listen.Checked=true;
  if(socket==null){why="Tracking is unavailable. UDP 4242 is not open, so Head Mouse cannot start.";return false;}
- if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker, then turn on Head Mouse.";return false;}
+ if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker first.";return false;}
  return true;}
  // True when Head Mouse took this tracker sample. While it is on, tilt, nod and
- // shake never see the sample; the dial cannot be open at the same time.
+ // shake never see the sample; the dial cannot be open at the same time. While
+ // calibration runs with Head Mouse off, samples are observed into the capture
+ // window and the pointer is not touched; gestures do not see them either.
  internal bool OfferHeadMouse(byte[] packet,long stamp){
  if(dial!=null&&dial.Capture){
   if(headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
   return false;}
+ if(headMouseCalibrating&&!headMouseOn){
+  if(testing||until!=0){
+   lock(headMouseLock)headMouseCalibrating=false;
+   return false;}
+  lock(headMouseLock){if(headMouse!=null)headMouse.ObservePacket(packet,bridge!=null&&wpods.Checked);}
+  return true;}
  if(!headMouseOn)return false;
  if(testing||until!=0){
   DisableHeadMouse(testing?"Head Mouse stopped: simulated motion only.":"Head Mouse stopped for the desk test.",true);
@@ -350,7 +369,7 @@ partial class Macros:Form {
   long stamp=time.ElapsedMilliseconds;received=stamp;
   motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
   live.Text=(headMouseOn?"Head Mouse   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
-  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
+  if(bridge!=null&&!testing)info.Text=HeadMouseCalibrating?"Calibrating. Look all around your screen: left edge, right edge, top, bottom.":headMouseOn?"Head Mouse is on. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
 #if AIRBRIDGE_TEST
   appliedCount++;appliedPacket=raw;
 #endif
@@ -445,6 +464,15 @@ partial class Macros:Form {
    if(!gate.Active||!object.ReferenceEquals(kept,motion))UiFit.Miss(ref bad,"failed hotkey reset motion or the hold");
    gate.Release();
 
+   // Calibrate before Head Mouse is on: the sweep is observed into the capture,
+   // the pointer is never touched, and the range lands in the stored calibration.
+   if(!BeginHeadMouseCalibration())UiFit.Miss(ref bad,"calibration did not start while head mouse was off");
+   if(!HeadMouseCalibrating)UiFit.Miss(ref bad,"calibration state did not latch");
+   for(int i=0;i<60;i++)
+    ConsumeTrackerBatch(new byte[][]{PosePacket(5+i*0.7,-12+i*0.4,5+i*0.7)},1,true);
+   if(!EndHeadMouseCalibration()||!HasHeadMouseCalibration)UiFit.Miss(ref bad,"off calibration did not capture the sweep");
+   if(HeadMouseCalibrating)UiFit.Miss(ref bad,"calibration state stayed latched after end");
+
    int calls=0;
    HeadMouseHotkey=()=>{calls++;return true;};
    if(!ToggleHeadMouse()||!HeadMouseOn||calls!=1)UiFit.Miss(ref bad,"head mouse did not arm when ctrl alt h registered");
@@ -453,6 +481,7 @@ partial class Macros:Form {
   }catch(Exception ex){UiFit.Miss(ref bad,"head mouse safety "+ex.GetType().Name+" "+ex.Message);}
   finally{
    try{if(HeadMouseOn)DisableHeadMouse("Head Mouse stopped.",false);}catch{}
+   try{EndHeadMouseCalibration();}catch{}
    try{gate.Release();}catch{}
    testTrackingOpen=false;HeadMouseHotkey=priorHotkey;received=-10000;
    if(timerOn)timer.Start();}
