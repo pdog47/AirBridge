@@ -63,7 +63,20 @@ sealed class PointerVoice:IDisposable {
 }
 
 class Home:Form {
- Button mouseButton,trackerButton,calibrateButton;
+ Button mouseButton,trackerButton,calibrateButton,headMode,airMode;
+ Label pointerHint,tapHint;
+ public bool Handheld {get;private set;}
+ public Action<bool> SelectMode;
+ public void ShowMode(bool air){
+  Handheld=air;
+  headMode.BackColor=air?Color.White:accent;headMode.ForeColor=air?ink:Color.White;
+  airMode.BackColor=air?accent:Color.White;airMode.ForeColor=air?Color.White:ink;
+  tap.Enabled=!air;
+  tapHint.Text=air?"Head Mouse only":"Lightly tap the shell";
+  calibrateButton.Text=air?"Calibrate Air Mouse":"Calibrate screens";
+  pointerHint.Text=air?"Space freezes the pointer     •     Ctrl+Alt+H stops Air Mouse":"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse";
+  RefreshMouse();
+ }
  Label mouseStatus;
  CheckBox precision,dwell,tap;
  public Action<bool> TapChanged;
@@ -105,14 +118,19 @@ class Home:Form {
  public void SyncMouse(bool tracking,bool ready,bool on,bool calibrating,string note){
   trackerButton.Text=tracking?"Stop tracker":"Start tracker";
   trackerButton.Enabled=ready&&!calibrating;
-  mouseButton.Text=on?"Stop Head Mouse":"Enable Head Mouse";
+  headMode.Enabled=airMode.Enabled=!calibrating;
+  mouseButton.Text=(on?"Stop ":"Enable ")+(Handheld?"Air Mouse":"Head Mouse");
+  // Space is the clutch. Avoid activating Stop when the key is released.
+  if(on&&Handheld&&mouseButton.Focused)airMode.Focus();
   mouseButton.BackColor=on?Color.FromArgb(152,54,47):accent;
   mouseButton.Enabled=calibrateButton.Enabled=!calibrating;
   mouseStatus.Text=note;
  }
  void PointerCard(Panel panel){
-  Write(panel,"Head Mouse",18,10,190,34,22,true);
-  mouseStatus=Write(panel,"Start tracking to use your AirPods as a pointer.",210,8,460,42,13,false);
+  headMode=Btn(panel,"Head Mouse",18,11,120,()=>SelectMode(false));
+  airMode=Btn(panel,"Air Mouse",137,11,113,()=>SelectMode(true));
+  headMode.BackColor=accent;headMode.ForeColor=Color.White;
+  mouseStatus=Write(panel,"Start tracking to use your AirPods as a pointer.",266,7,402,44,13,false);
   trackerButton=Btn(panel,"Start tracker",18,57,174,()=>StartTracking());
   calibrateButton=Btn(panel,"Calibrate screens",202,57,188,()=>Calibrate());
   mouseButton=Btn(panel,"Enable Head Mouse",400,57,268,()=>ToggleMouse());
@@ -125,7 +143,7 @@ class Home:Form {
   Write(panel,"seconds",396,108,78,30,14,false);
   Write(panel,"Steady small movements",18,138,184,26,13,false);
   Write(panel,"Hold still to click once",210,138,258,26,13,false);
-  Write(panel,"Lightly tap the shell",480,138,190,26,13,false);
+  tapHint=Write(panel,"Lightly tap the shell",480,138,190,26,13,false);
   voice=new CheckBox{Bounds=new Rectangle(18,173,123,32),Text="Voice click"};
   panel.Controls.Add(voice);
   shortClick=new CheckBox{Bounds=new Rectangle(144,173,145,32),Text="Allow “click”"};
@@ -220,13 +238,13 @@ class Home:Form {
   pointer.Visible=!audioPage;
   p.Top=q.Top=audioPage?upper:lower;
   r.Visible=t.Visible=listen.Visible=audioPage;
-  more.Text=audioPage?"Head Mouse":"Audio controls";
+  more.Text=audioPage?"Pointer controls":"Audio controls";
  };
  more.Click+=(s,e)=>{audioPage=!audioPage;page();};
  page();
  history=Write(this,"",26,610,692,36,13,false);history.AutoEllipsis=false;
  updates=Btn(this,"Check for updates",26,652,210,()=>Updates.Show(this));
- Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,652,465,36,13,true);
+ pointerHint=Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,652,465,36,13,true);
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  upper=pointer.Top;lower=listen.Bottom-p.Height;
  clock.Tick+=(s,e)=>{if(RefreshMouse!=null)RefreshMouse();};
@@ -252,6 +270,7 @@ class Home:Form {
  int n=0;
  n+=UiFit.Check(drop);n+=UiFit.Check(link);
  n+=UiFit.Check(gestures);
+ n+=UiFit.Check(headMode);n+=UiFit.Check(airMode);
  n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
  n+=UiFit.Check(tap);n+=UiFit.Check(dwell);
  settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";

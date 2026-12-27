@@ -245,6 +245,12 @@ public sealed class HeadMouseController {
   int cx,cy;
   if(TryRead(out cx,out cy)&&cx==x&&cy==y)PerformClick();
  }
+ bool handheld;
+ internal void SetAirMouse(AirMouseMap map){
+  handheld=true;motion.SetAirMouse(map);
+  var b=map.Screen;
+  Displays=new[]{new CursorBounds(b.Left,b.Top,b.Width,b.Height)};
+ }
  public bool SetGuide(double[] g){return motion.SetGuide(g);}
  public CursorBounds[] Displays;
  // Keep the filter in continuous desktop coordinates across monitor gaps.
@@ -364,7 +370,7 @@ public sealed class HeadMouseController {
   }
 
   bool physical=hasExpected&&(curX!=expectedX||curY!=expectedY);
-  if(!tapEnabled||!wpods||space||clutch||physical||gap||dwellMs!=0||
+  if(handheld||!tapEnabled||!wpods||space||clutch||physical||gap||dwellMs!=0||
      (DwellBlocked!=null&&DwellBlocked()))tap.Reset();
   else{
    var result=tap.Push(nowMs,BitConverter.ToDouble(packet,24),pitch,BitConverter.ToDouble(packet,40));
@@ -393,6 +399,12 @@ public sealed class HeadMouseController {
   if (!space&&clutch) {
    ReleaseClutch(packet,nowMs,wpods,curX,curY);
    return;
+  }
+  if (space&&handheld) {
+   // Freeze without the head-tilt detector or pre-tilt rollback.
+   clutch=true;history.Clear();
+   expectedX=curX;expectedY=curY;hasExpected=true;
+   Stamp(nowMs,wpods);return;
   }
   if (space) {
    if (!clutch) EngageClutch(packet,nowMs,wpods,pitch,right,curX,curY,!physical&&!gap);

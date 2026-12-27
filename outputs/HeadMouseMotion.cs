@@ -87,6 +87,13 @@ class HeadMouseMotion {
  int roundX, roundY;
  double[] guide;
  public bool Precision;
+ // Handheld targets use the same filter and stale-sample rules as head aiming.
+ AirMouseMap air;
+ public void SetAirMouse(AirMouseMap map){
+  air=map;hasRange=true;Reset();
+  var b=map.Screen;
+  SetScreenSpan(b.Left,b.Top,b.Width,b.Height);
+ }
  public int AbsoluteX {get{return roundX;}}
  public int AbsoluteY {get{return roundY;}}
  public bool Absolute {get{return hasRange&&seeded&&screenW>0&&screenH>0;}}
@@ -197,6 +204,10 @@ class HeadMouseMotion {
  public bool Update(double yawDeg, double pitchDeg, double rollDeg, long nowMs, bool wpods, out int dx, out int dy) {
   dx=dy=0;
   if (Bad(yawDeg)||Bad(pitchDeg)||Bad(rollDeg)) { Reset(); return false; }
+  if(air!=null){
+   var p=air.Map(yawDeg,pitchDeg,rollDeg);
+   return Glide(p.X,p.Y,nowMs,out dx,out dy);
+  }
   double left=Left(yawDeg,rollDeg,wpods);
   if (Bad(left)) { Reset(); return false; }
   double right=-left, up=pitchDeg;
@@ -267,14 +278,6 @@ class HeadMouseMotion {
  // pointer toward it (no tail, no momentum), and a per-sample cap keeps a
  // distant target from flinging the pointer.
  bool AbsoluteUpdate(double right, double up, long nowMs, out int dx, out int dy) {
-  dx=dy=0;
-  if (!seeded) return false;
-  if (absNeutral) { absNeutral=false; lastMs=nowMs; return false; }
-  if (nowMs<lastMs||nowMs-lastMs>StaleMs) { Reset(); return false; }
-  if (nowMs==lastMs) return false;
-  long elapsed=nowMs-lastMs;
-  lastMs=nowMs;
-
   // The effective window is the central rangeScale share of the captured
   // range, so a smaller scale puts the whole screen on less neck travel.
   double rC=(rangeMinRight+rangeMaxRight)/2.0, rHalf=(rangeMaxRight-rangeMinRight)/2.0*rangeScale;
@@ -300,6 +303,18 @@ class HeadMouseMotion {
     }
    }
   }
+  return Glide(tx,ty,nowMs,out dx,out dy);
+ }
+
+ bool Glide(double tx,double ty,long nowMs,out int dx,out int dy) {
+  dx=dy=0;
+  if (!seeded) return false;
+  if (absNeutral) { absNeutral=false; lastMs=nowMs; return false; }
+  if (nowMs<lastMs||nowMs-lastMs>StaleMs) { Reset(); return false; }
+  if (nowMs==lastMs) return false;
+  long elapsed=nowMs-lastMs;
+  lastMs=nowMs;
+
   // The dead zone holds the target against resting jitter; the lag below keeps
   // gliding toward the held target every sample, so the pointer always reaches
   // it and then rests (steps shrink to zero, which is the anti-tail property).

@@ -269,8 +269,29 @@ partial class Macros:Form {
  public void ToggleTracker(){if(start.Enabled){if(bridge!=null)StopTracker();else Launch(true,false);}}
  public bool TrackerReady {get{return start.Enabled;}}
  public bool Tracking {get{return bridge!=null;}}
+ public bool Handheld {get;private set;}
+ public string PointerName {get{return Handheld?"Air Mouse":"Head Mouse";}}
+ public void SelectPointer(bool air){
+  if(Handheld==air)return;
+  if(headMouseOn)StopHeadMouseAndRecenter();
+  Handheld=air;headMouse=null;previewTap.Reset();
+  ResetMotion();gate.Release();
+ }
+ public bool HasFreshMotion {get{return received>=0&&time.ElapsedMilliseconds-received<=500;}}
+ public bool LiveAirPods {get{return HeadMouseWpods&&!testing&&until==0;}}
  public string TrackerNote {get{
-  if(tapEnabled&&HeadMouseWpods&&!testing&&until==0){
+  if(Handheld){
+   if(headMouseOn)return "Air Mouse on. Hold Space to freeze. Ctrl+Alt+H stops steering.";
+   if(!TrackerReady)return info.Text;
+   if(!Tracking){
+    if(info.Text.Contains("unavailable")||info.Text.StartsWith("Tracker ")||info.Text.StartsWith("Connect AirPods"))return info.Text;
+    return "Start WPods tracking. Hold the AirPod and calibrate.";
+   }
+   if(!LiveAirPods)return "Air Mouse needs the live WPods tracker.";
+   if(!HasFreshMotion)return "Waiting for motion. Check that the handheld AirPod is streaming.";
+   return "Calibrate on this screen or enable your saved Air Mouse profile.";
+  }
+  if(tapEnabled&&LiveAirPods){
    if(time.ElapsedMilliseconds-received>500)return "Waiting for AirPods motion…";
    if(headMouseOn)return "Tap click on. Aim, pause briefly, then tap the earbud shell.";
    return "Tap preview • "+tapCount+" detected. Enable Head Mouse to click.";
@@ -281,7 +302,11 @@ partial class Macros:Form {
  }}
  string activeProfile;
  string activeLayout;
- public Action<double,double> GuideSample;
+ Action<double,double,double> GuideSample;
+ public void SetGuideSample(Action<double,double,double> sample){
+  GuideSample=sample;previewTap.Reset();ResetMotion();gate.Release();
+  timer.Interval=sample!=null||tapEnabled||headMouseOn?10:30;
+ }
  public bool AirPodsTracker {get{return HeadMouseWpods;}}
  public string LayoutKey {
   get{return SystemInformation.VirtualScreen.ToString()+Screen.PrimaryScreen.Bounds.ToString()+
@@ -317,6 +342,7 @@ partial class Macros:Form {
  public void BindDial(HeadDialController box){dial=box;}
  void ResetHeadMouse(){lock(headMouseLock){headMouseCalibrating=false;if(headMouse!=null)headMouse.Reset();}}
  void NotifyHeadMouse(bool on,string note){
+ if(Handheld&&note!=null)note=note.Replace("Head Mouse","Air Mouse");
  if(!string.IsNullOrEmpty(note))ShowDialNote(note);
  var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
  bool DisableHeadMouse(string note,bool notify){
@@ -324,8 +350,9 @@ partial class Macros:Form {
  headMouseOn=false;timer.Interval=tapEnabled?10:30;ResetMotion();gate.Release();
  if(notify)NotifyHeadMouse(false,note);
  return true;}
- public bool ToggleHeadMouse(){
+ public bool ToggleHeadMouse(AirMouseMap air=null){
  if(headMouseOn){DisableHeadMouse("Head Mouse off.",true);return false;}
+ if(Handheld&&(air==null||!LiveAirPods)){NotifyHeadMouse(false,"Calibrate Air Mouse with WPods first.");return false;}
  string why=null;
  if(!CanStartHeadMouse(out why)){NotifyHeadMouse(false,why);return false;}
  var armHotkey=HeadMouseHotkey;
@@ -333,10 +360,11 @@ partial class Macros:Form {
  ResetMotion();gate.Release();
  lock(headMouseLock){
   PrepareHeadMouse();
+  if(Handheld)headMouse.SetAirMouse(air);
   headMouse.Reset();ApplyHeadMouseScale();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
  // Poll faster than the 20 ms tracker period while steering.
  timer.Interval=10;
- NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
+ NotifyHeadMouse(true,Handheld?"Air Mouse on. Hold Space to freeze. Ctrl+Alt+H stops steering.":"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
  // When Head Mouse is already off this is a no-op, so gesture motion and the hold stay.
@@ -354,6 +382,7 @@ partial class Macros:Form {
  // End closes the window and returns whether the capture was wide enough.
  // Has/Get/Set carry the stored head range across runs; the app persists it.
  public bool BeginHeadMouseCalibration(){
+ if(Handheld)return false;
  lock(headMouseLock){
   if(headMouseCalibrating)return false;
   PrepareHeadMouse();
@@ -479,17 +508,17 @@ partial class Macros:Form {
  void ApplyTrackerPose(byte[] raw,double[] pose){
   long stamp=time.ElapsedMilliseconds;received=stamp;
   motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
-  live.Text=(headMouseOn?"Head Mouse   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
-  if(bridge!=null&&!testing)info.Text=HeadMouseCalibrating?"Calibrating. Look all around your screen: left edge, right edge, top, bottom.":headMouseOn?"Head Mouse is on. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
+  live.Text=(headMouseOn?PointerName+"   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
+  if(bridge!=null&&!testing)info.Text=HeadMouseCalibrating?"Calibrating. Look all around your screen: left edge, right edge, top, bottom.":headMouseOn&&Handheld?TrackerNote:headMouseOn?"Head Mouse is on. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
 #if AIRBRIDGE_TEST
   appliedCount++;appliedPacket=raw;
 #endif
   if(GuideSample!=null){
-   if(HeadMouseWpods&&!testing&&until==0)GuideSample(pose[2]-pose[0],pose[1]);
+   if(LiveAirPods)GuideSample(pose[0],pose[1],pose[2]);
    return;
   }
   if(OfferHeadMouse(raw,stamp))return;
-  if(tapEnabled&&HeadMouseWpods&&!testing&&until==0&&(dial==null||!dial.Capture)){
+  if(!Handheld&&tapEnabled&&LiveAirPods&&(dial==null||!dial.Capture)){
    if(previewTap.Push(stamp,pose[0],pose[1],pose[2])==EarbudTap.Result.Click)tapCount++;
    return;
   }
@@ -500,6 +529,7 @@ partial class Macros:Form {
  if(capture!=dialOn){ResetMotion();dialOn=capture;}
  if(capture&&headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
  if(headMouseOn){
+  if(Handheld&&activeLayout!=LayoutKey)DisableHeadMouse("Air Mouse stopped. Calibrate again after the screen layout change.",true);
   bool sourceWpods=HeadMouseWpods;
   if(testing||until!=0)DisableHeadMouse(testing?"Head Mouse stopped: simulated motion only.":"Head Mouse stopped for the desk test.",true);
   else if(sourceWpods!=headMouseWpods)DisableHeadMouse("Head Mouse stopped because the tracker changed.",true);}
@@ -605,6 +635,30 @@ partial class Macros:Form {
    int calls=0;
    HeadMouseHotkey=()=>{calls++;return true;};
    if(!ToggleHeadMouse()||!HeadMouseOn||calls!=1)UiFit.Miss(ref bad,"head mouse did not arm when ctrl alt h registered");
+   SelectPointer(true);
+   if(HeadMouseOn||!Handheld||HasHeadMouseCalibration)UiFit.Miss(ref bad,"Air Mouse inherited Head Mouse state");
+   if(ToggleHeadMouse()||HeadMouseOn||calls!=1)UiFit.Miss(ref bad,"unconfigured Air Mouse enabled");
+   // Simulate only the bundled tracker presence. The guide and controller
+   // are exercised separately with a fake cursor, never send desktop input.
+   using(var simulated=new System.Diagnostics.Process()){
+    bridge=simulated;
+    try{
+     int samples=0;
+     SetGuideSample((y,p,r)=>{if(y==17&&p==6&&r==-2)samples++;});
+     ConsumeTrackerBatch(new[]{PosePacket(17,6,-2)},1,true);
+     if(samples!=1)UiFit.Miss(ref bad,"guide lost raw handheld axes");
+     SetGuideSample(null);
+     var map=AirMouseMap.Fit(Screen.PrimaryScreen.Bounds,new[]{
+      AirMouseMap.Pose(0,0,0),AirMouseMap.Pose(20,10,0),AirMouseMap.Pose(-20,10,0)});
+     if(!ToggleHeadMouse(map)||!HeadMouseOn||calls!=2)UiFit.Miss(ref bad,"Air Mouse did not arm with a valid profile");
+     received=time.ElapsedMilliseconds-650;
+     ConsumeTrackerBatch(null,0,false);
+     if(HeadMouseOn)UiFit.Miss(ref bad,"Air Mouse did not stop on tracking pause");
+    }finally{bridge=null;SetGuideSample(null);}
+   }
+   SelectPointer(false);
+   received=time.ElapsedMilliseconds;
+   if(!ToggleHeadMouse()||Handheld||HasHeadMouseCalibration)UiFit.Miss(ref bad,"Head Mouse retained Air Mouse calibration");
    StopHeadMouseAndRecenter();
    if(HeadMouseOn)UiFit.Miss(ref bad,"hotkey while on left head mouse running");
   }catch(Exception ex){UiFit.Miss(ref bad,"head mouse safety "+ex.GetType().Name+" "+ex.Message);}

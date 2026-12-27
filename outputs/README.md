@@ -1,4 +1,16 @@
-﻿# AirBridge 0.15.0 for Windows 11 x64
+﻿# AirBridge 0.16.0 for Windows 11 x64
+
+## Air Mouse
+
+Use an AirPod in your hand as a pointer for one screen. This requires live motion from the bundled WPods tracker. Whether motion continues out of the ear can vary. Try turning the AirPod while watching the ring to check which bud is sending motion.
+
+1. Connect your AirPods. Move Home to the display you want to control, select **Air Mouse** and choose **Start tracker** if needed. Hold the AirPod in a comfortable grip with the same end pointing toward the display throughout calibration.
+2. Choose **Calibrate Air Mouse**. A mint ring follows the Windows cursor. Point at the gold target, hold still briefly and release **Space**. Repeat for all five targets. The first positions are estimates. Aim the AirPod physically at each target even if the ring is off.
+3. Test your aim on the review screen. Press **Space** to save, **R** to start over or **Esc** to cancel. With Voice click enabled, “next point” replaces Space, including the final save. “Cancel calibration” exits. Calibration generates no clicks and restores the previous cursor position when it closes.
+4. Choose **Enable Air Mouse**. Hold **Space** to freeze the pointer and release to resume absolute aiming. Space also reaches the focused app. Use a regular mouse button, Dwell click or Voice click to select. Earbud tap and head tilt clicks are disabled in Air Mouse.
+5. Press **Ctrl+Alt+H** to stop. Changing modes, losing tracking or changing the display layout also stops steering. Air Mouse starts off each launch.
+
+The tray menu also offers Air Mouse and calibration. With Home hidden, calibration uses the display containing the cursor. The last saved screen and grip are in `AirBridge.airmouse.txt` beside the app, separate from Head Mouse. Recalibrate after changing displays, switching earbuds, or if aiming drifts after restarting tracking. If the guide says it is waiting for motion, check the WPods stream. A bud that stops reporting out of the ear cannot steer.
 
 ## Earbud tap (beta)
 
@@ -89,7 +101,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.15.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.16.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

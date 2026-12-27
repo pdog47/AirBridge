@@ -291,7 +291,7 @@ class UpdateFeedTests {
  }
 
  static string NextTag(string tag) {
-  if (Updates.Compare(tag, "0.15.1") < 0) return "v0.15.1";
+  if (Updates.Compare(tag, "0.16.1") < 0) return "v0.16.1";
   int[] parts;
   if (!Updates.TryParts(tag, out parts)) throw new InvalidOperationException("tag");
   parts[parts.Length - 1] = parts[parts.Length - 1] + 1;

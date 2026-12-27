@@ -1,0 +1,102 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+sealed class AirMouseGuide:Form {
+ static readonly string[] names={"Center","Top left","Top right","Bottom right","Bottom left","Test your aim"};
+ readonly AirMouseCalibration session;
+ readonly Stopwatch clock=Stopwatch.StartNew();
+ readonly Timer refresh=new Timer{Interval=100};
+ readonly bool voice;
+ readonly Rectangle screen;
+ readonly Font heading,body,small;
+ readonly Func<bool> available;
+ string warning;
+ long warningUntil;
+ public string Data {get{return session.Data;}}
+ public AirMouseGuide(Rectangle display,bool listening,Func<bool> ready){
+  screen=display;voice=listening;available=ready;
+  session=new AirMouseCalibration(screen,new WindowsCursorSink());
+  Text="AirBridge • Air Mouse calibration";
+  AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;
+  StartPosition=FormStartPosition.Manual;Bounds=screen;
+  TopMost=true;ShowInTaskbar=false;DoubleBuffered=true;
+  BackColor=Color.FromArgb(12,25,44);Cursor=Cursors.Arrow;
+  float scale=Math.Max(.8f,Math.Min(1.8f,Math.Min(screen.Width/900f,screen.Height/680f)));
+  heading=new Font("Segoe UI Semibold",30*scale,GraphicsUnit.Pixel);
+  body=new Font("Segoe UI",18*scale,GraphicsUnit.Pixel);
+  small=new Font("Segoe UI Semibold",15*scale,GraphicsUnit.Pixel);
+  KeyUp+=(s,e)=>{
+   if(e.KeyCode==Keys.Escape)Close();
+   if(e.KeyCode==Keys.Space)CapturePoint();
+   if(e.KeyCode==Keys.R){session.Restart();warning=null;Invalidate();}
+  };
+  Shown+=(s,e)=>{Bounds=screen;Activate();refresh.Start();};
+  Deactivate+=(s,e)=>{if(Visible&&DialogResult==DialogResult.None)Close();};
+  refresh.Tick+=(s,e)=>{
+   if(!available()){Close();return;}
+   Invalidate();
+  };
+ }
+ protected override void Dispose(bool disposing){
+  if(disposing){refresh.Dispose();heading.Dispose();body.Dispose();small.Dispose();}
+  base.Dispose(disposing);
+ }
+ public void Sample(double yaw,double pitch,double roll){
+  if(!Visible||!ContainsFocus||DialogResult!=DialogResult.None)return;
+  var old=session.CursorPoint;
+  session.Sample(clock.ElapsedMilliseconds,yaw,pitch,roll);
+  foreach(var p in new[]{old,session.CursorPoint})
+   Invalidate(new Rectangle(p.X-screen.Left-36,p.Y-screen.Top-36,72,72));
+ }
+ public void CapturePoint(){
+  if(!ContainsFocus||!available())return;
+  bool review=session.Step==5;
+  warning=session.Capture(clock.ElapsedMilliseconds);warningUntil=clock.ElapsedMilliseconds+1800;
+  if(review&&warning==null)DialogResult=DialogResult.OK;
+  Invalidate();
+ }
+ void Line(Graphics g,string text,Font font,Color color,int y){
+  TextRenderer.DrawText(g,text,font,new Rectangle(4,y-font.Height,Width-8,font.Height*2),
+   color,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+ }
+ protected override void OnPaint(PaintEventArgs e){
+  var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+  int step=session.Step,h=body.Height,mid=Height/2;
+  Color mint=Color.FromArgb(86,237,200),gold=Color.FromArgb(255,202,93),muted=Color.FromArgb(176,199,225);
+  bool fresh=session.Fresh(clock.ElapsedMilliseconds);
+  Line(g,"AIRBRIDGE    /    AIR MOUSE     •     "+(step==5?"REVIEW":(step+1)+" OF 5"),small,mint,mid-5*h);
+  Line(g,names[step],heading,Color.White,mid-3*h);
+  for(int i=0;i<5;i++){
+   var p=AirMouseMap.Target(ClientRectangle,i);
+   bool active=i==step;
+   using(var pen=new Pen(active?gold:i<step?mint:Color.FromArgb(66,90,116),active?4:2)){
+    int r=active?25:10;
+    g.DrawEllipse(pen,p.X-r,p.Y-r,r*2,r*2);
+    if(active){
+     g.DrawEllipse(pen,p.X-8,p.Y-8,16,16);
+     g.DrawLine(pen,p.X-34,p.Y,p.X-20,p.Y);g.DrawLine(pen,p.X+20,p.Y,p.X+34,p.Y);
+     g.DrawLine(pen,p.X,p.Y-34,p.X,p.Y-20);g.DrawLine(pen,p.X,p.Y+20,p.X,p.Y+34);
+    }
+   }
+  }
+  string action=voice?"Press Space or say “next point”":"Press Space";
+  Line(g,step==5?"Sweep across the screen to check your aim.":"Point the AirPod at the gold target and hold steady.",body,Color.White,mid+3*h);
+  Line(g,action+(step==5?" to save.":" to capture."),body,Color.White,mid+4*h+4);
+  string status=!fresh?"Waiting for motion • Check that the handheld AirPod is streaming":
+   warning!=null&&clock.ElapsedMilliseconds<warningUntil?warning:
+   step<3?"The ring is an estimate. Aim at the target even if the ring is off.":step<5?"Learning your grip • Keep holding the AirPod the same way":"Live pointer • Clicking is paused";
+  Line(g,status,small,!fresh||status==warning?gold:mint,mid+6*h);
+  Line(g,"R   Restart         •         Esc   Cancel",small,muted,Height-2*h);
+  if(fresh){
+   int x=session.CursorPoint.X-screen.Left,y=session.CursorPoint.Y-screen.Top;
+   using(var outline=new Pen(BackColor,8))
+   using(var ring=new Pen(mint,4)){
+    g.DrawEllipse(outline,x-17,y-17,34,34);g.DrawEllipse(ring,x-17,y-17,34,34);
+    g.FillEllipse(Brushes.White,x-4,y-4,8,8);
+   }
+  }
+ }
+}
