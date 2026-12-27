@@ -1,4 +1,4 @@
-﻿# AirBridge 0.9.1 for Windows 11 x64
+﻿# AirBridge 0.10.0 for Windows 11 x64
 
 ## Head Dial
 
@@ -47,5 +47,11 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-Home and the tray menu include Check for updates. The check is one read-only HTTPS GET. It does not download, replace files, install, elevate, or send a token. The embedded version string is Updates.Current in Updates.cs (0.9.1). The default address is https://api.github.com/repos/pdog47/AirBridge/releases/latest for origin https://github.com/pdog47/AirBridge.git. To use a different official URL, put one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe. A GitHub release uses the tag, the release page, and a download link only when that release has one file. Any other URL can return {"version":"0.7","notes":"https://...","download":"https://..."}. Open release notes and Open download page only open those HTTPS links.
+This copy is 0.10.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+
+The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
+
+On 0.10.0 and later, Check for updates offers Install and restart for a newer official build. Install takes the release asset named `AirBridge.exe`. It continues only when that file's SHA256 matches the digest GitHub publishes, and the file is an AirBridge assembly at that version. It then replaces this copy and starts it again. A second asset, including `AirBridge-Tracker.zip`, is not installed. Two files both named `AirBridge.exe`, a digest mismatch, or a non-HTTPS link is refused. The optional tracker zip is a separate download. Extract it beside `AirBridge.exe`.
+
+When the release lists more than one file, the update window does not fill a direct download link. Open the release page for the tracker zip. Install and restart still uses `AirBridge.exe`.
 

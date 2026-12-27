@@ -240,10 +240,28 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
 #if AIRBRIDGE_TEST
  SetProcessDPIAware();Application.EnableVisualStyles();Environment.Exit(Probe());
 #else
+ if(UpdateInstaller.HandleHelper(Environment.GetCommandLineArgs()))return;
+ UpdateInstaller.Quiesce=QuiesceForUpdate;
  using(var single=new System.Threading.Mutex(false,"Local\\AirBridgeTray",out created)){
  if(!created)return;
  SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new Bridge());}
 #endif
+ }
+ static void QuiesceForUpdate(){
+  Bridge live=null;
+  try{foreach(Form f in Application.OpenForms){var b=f as Bridge;if(b!=null)live=b;}}catch(Exception){}
+  if(live!=null)live.Quiesce();
+  else UpdateInstaller.StopBundledTracker();
+ }
+ void Quiesce(){
+  try{poll.Stop();}catch(Exception){}
+  try{guardPoll.Stop();}catch(Exception){}
+  try{UnregisterDialHotkey();}catch(Exception){}
+  try{SaveRoutePrefs();}catch(Exception){}
+  try{if(headDial!=null){headDial.Dispose();headDial=null;}}catch(Exception){}
+  try{if(macros!=null){macros.Dispose();macros=null;}}catch(Exception){}
+  try{battery.Stop();}catch(Exception){}
+  try{UpdateInstaller.StopBundledTracker();}catch(Exception){}
  }
  static bool created;
  const int dialHotId=782;
@@ -299,7 +317,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  menu.Items.Add("Head Dial (Ctrl+Alt+D)",null,(s,e)=>ToggleHeadDial());menu.Items.Add("Head Dial demo",null,(s,e)=>OpenHeadDialDemo());
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
  Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
- FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();macros.Dispose();if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
+ FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();if(macros!=null){macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
  return;
@@ -406,7 +424,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.9.1")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.10.0")UiFit.Miss(ref bad,"version");
+ bad+=UpdateInstaller.SelfCheck();
  bad+=HeadDialLive.CheckHotkey(bridge);
  }finally{
  try{bridge.tray.Visible=false;}catch(Exception){}
