@@ -3,6 +3,9 @@ using System;
 // Head mouse. Turns tracker angles into Windows pointer motion in pixels.
 // Inputs are raw tracker degrees (packet offsets 24, 32, 40): yaw, pitch, roll.
 // WPods left is yaw+roll, other sources -roll; positive is left. Right is -left.
+// Camera trackers keep roll near zero and use yaw for left/right; the app
+// copies negated yaw into the roll slot before decoding, so roll-mode decode
+// (left = -roll = yaw) makes camera yaw steer left/right unchanged.
 // On live WPods hardware pitch rises when the chin lifts (positive is up), so
 // pointer up (-dy) follows rising pitch and pointer down (+dy) follows a drop.
 // Output is whole pixels: +dx right, +dy down (Windows relative mouse input).
@@ -58,7 +61,7 @@ using System;
 class HeadMouseMotion {
  public const double DeadZoneDeg=0.5, PixelsPerDeg=10, SmoothMs=45, MaxPixelsPerSec=900, MaxOwedPx=1800;
  public const long StaleMs=500;
- public const double PosSmoothMs=70, PosDeadZonePx=6, AbsoluteMaxPxPerSec=1200;
+ public const double PosSmoothMs=20, PosDeadZonePx=4, AbsoluteMaxPxPerSec=3500;
  public const int MinCalSamples=40;
  public const double MinRightSpanDeg=10, MinPitchSpanDeg=8;
 

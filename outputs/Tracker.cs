@@ -8,17 +8,24 @@ partial class Macros {
  Process bridge;
  Button start,check,demo;
  Label info;
- bool testing,detected; CheckBox wpods;
+ bool testing,detected; CheckBox wpods,camera;
  string TrackerPath {get{return Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
+ // Camera tracker mode: an external OpenTrack sender (for example the OpenTrack
+ // webcam/neuralnet tracker) uses yaw for left/right and keeps roll near zero.
+ // Head Mouse then steers from yaw instead of the bundled tracker's roll. Only
+ // Head Mouse is affected; gestures and Head Dial keep the raw stream.
+ bool CameraMode {get{return camera!=null&&camera.Checked;}}
+ bool HeadMouseWpods {get{return bridge!=null&&wpods.Checked&&!CameraMode;}}
  Button AddBtn(string text,int x,int width,Action click){
  var button=new Button{Text=text,Bounds=new Rectangle(x,653,width,35),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
  button.Click+=(s,e)=>click();Controls.Add(button);return button;}
  void SetupTracker(){
  wpods=Toggle("Use WPods service",24,694,185);wpods.Checked=true;
+ camera=Toggle("Camera tracker (yaw)",24,730,185);camera.Checked=false;
  check=AddBtn("Check AAP",24,148,()=>Launch(false,false));
  start=AddBtn("Start tracker",185,180,()=>{if(bridge!=null)StopTracker();else Launch(true,false);});
  demo=AddBtn("Test simulated nod",382,268,()=>Launch(false,true));
- info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP.",216,690,436,49,9);
+ info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP. Camera tracker steers from yaw for webcam senders.",216,690,436,49,9);
  Disposed+=(s,e)=>StopTracker();
  }
  Process OpenTracker(string args){

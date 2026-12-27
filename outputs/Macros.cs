@@ -104,7 +104,7 @@ partial class Macros:Form {
  void ResetMotion(){motion=new Motion();nods=new DirectionalNods();ResetHeadMouse();}
  public Macros(Icon icon,Action show){
  home=show;Icon=icon;Text="AirBridge  •  Gestures & macros";Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,248,252);ForeColor=Color.FromArgb(26,43,65);
- ClientSize=new Size(700,742);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
+ ClientSize=new Size(700,776);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
  var title=Caption("Gestures & macros",22,12,250,45,19);title.UseMnemonic=false;
  arm=Toggle("Enable live macros",430,19,240);
  listen=Toggle("Local head tracker",24,63,183);
@@ -247,7 +247,7 @@ partial class Macros:Form {
  ResetMotion();gate.Release();
  lock(headMouseLock){
   if(headMouse==null)headMouse=new HeadMouseController();
-  headMouse.Reset();headMouseWpods=bridge!=null&&wpods.Checked;headMouseOn=true;}
+  headMouse.Reset();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
  NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
@@ -307,11 +307,12 @@ partial class Macros:Form {
  if(dial!=null&&dial.Capture){
   if(headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
   return false;}
+ if(CameraMode&&packet!=null&&packet.Length==48)packet=CameraPose(packet);
  if(headMouseCalibrating&&!headMouseOn){
   if(testing||until!=0){
    lock(headMouseLock)headMouseCalibrating=false;
    return false;}
-  lock(headMouseLock){if(headMouse!=null)headMouse.ObservePacket(packet,bridge!=null&&wpods.Checked);}
+  lock(headMouseLock){if(headMouse!=null)headMouse.ObservePacket(packet,HeadMouseWpods);}
   return true;}
  if(!headMouseOn)return false;
  if(testing||until!=0){
@@ -319,6 +320,16 @@ partial class Macros:Form {
   return false;}
  lock(headMouseLock){if(headMouseOn&&headMouse!=null)headMouse.PushPacket(packet,stamp,headMouseWpods);}
  return true;}
+ // Camera pose streams use yaw for left/right and keep roll near zero. The
+ // roll-mode decode reads roll only, so copy negated yaw into the roll slot:
+ // camera yaw is positive to the left and right is -left, so roll = -yaw.
+ static byte[] CameraPose(byte[] packet){
+  double yaw=BitConverter.ToDouble(packet,24);
+  var cam=new byte[48];
+  Buffer.BlockCopy(packet,0,cam,0,48);
+  Buffer.BlockCopy(BitConverter.GetBytes(-yaw),0,cam,40,8);
+  return cam;
+ }
  public void ShowDialNote(string text){
  if(string.IsNullOrEmpty(text))return;
  if(last.Text!=text)last.Text=text;
@@ -381,7 +392,7 @@ partial class Macros:Form {
  if(capture!=dialOn){ResetMotion();dialOn=capture;}
  if(capture&&headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
  if(headMouseOn){
-  bool sourceWpods=bridge!=null&&wpods.Checked;
+  bool sourceWpods=HeadMouseWpods;
   if(testing||until!=0)DisableHeadMouse(testing?"Head Mouse stopped: simulated motion only.":"Head Mouse stopped for the desk test.",true);
   else if(sourceWpods!=headMouseWpods)DisableHeadMouse("Head Mouse stopped because the tracker changed.",true);}
  if(socket==null){
@@ -472,6 +483,16 @@ partial class Macros:Form {
     ConsumeTrackerBatch(new byte[][]{PosePacket(5+i*0.7,-12+i*0.4,5+i*0.7)},1,true);
    if(!EndHeadMouseCalibration()||!HasHeadMouseCalibration)UiFit.Miss(ref bad,"off calibration did not capture the sweep");
    if(HeadMouseCalibrating)UiFit.Miss(ref bad,"calibration state stayed latched after end");
+
+   // Camera tracker mode: yaw is the left/right axis and roll stays near zero,
+   // so the rewrite feeds yaw into the roll slot and a yaw-only sweep must
+   // still fill the capture and store a range.
+   camera.Checked=true;
+   if(!BeginHeadMouseCalibration())UiFit.Miss(ref bad,"camera calibration did not start");
+   for(int i=0;i<60;i++)
+    ConsumeTrackerBatch(new byte[][]{PosePacket(5+i*0.7,-12+i*0.4,0)},1,true);
+   if(!EndHeadMouseCalibration()||!HasHeadMouseCalibration)UiFit.Miss(ref bad,"camera yaw did not feed the calibration");
+   camera.Checked=false;
 
    int calls=0;
    HeadMouseHotkey=()=>{calls++;return true;};

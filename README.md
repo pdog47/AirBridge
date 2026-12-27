@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.5
+
+Head Mouse steering got snappier: the glide lag dropped from 70 ms to 20 ms, the glide speed cap rose from 1200 to 3500 pixels per second, and the target dead zone tightened from 6 to 4 pixels, so crossing a 1920 px screen takes about half a second instead of over one and a half. There is also a Camera tracker (yaw) checkbox in Gestures & macros: stop the bundled tracker, send any OpenTrack stream (for example the OpenTrack webcam/neuralnet tracker) to UDP 4242, check the box, and Head Mouse steers left and right from the sender's yaw. Use it to compare how much of the delay comes from the AirPods chain.
+
 ## Release 0.11.4
 
 Calibrated steering is now absolute: your calibrated head range maps onto the screen, so where you look is where the pointer goes. It glides there and stops, with a pixel dead zone against resting jitter and no momentum, no tail, and no craning. Uncalibrated steering stays relative, like a trackpad. The Space clutch and the right tilt click are unchanged.

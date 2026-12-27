@@ -621,13 +621,14 @@ class HeadMouseMotionTests {
   }
   Check(tail==0, "pointer rests once the gaze stops");
 
-  // Small gaze shifts under the dead zone do not move the pointer.
+  // Small gaze shifts under the dead zone do not move the pointer. The dead
+  // zone is 4 px; on the 60 degree / 660 px range that is about 0.36 degrees.
   t+=20;
-  bool moved=m.Update(0, 20, -29.5, t, true, out dx, out dy);
-  Check(!moved, "half a degree of gaze stays inside the dead zone");
+  bool moved=m.Update(0, 20, -29.7, t, true, out dx, out dy);
+  Check(!moved, "a third of a degree of gaze stays inside the dead zone");
   t+=20;
-  moved=m.Update(0, 20, -28.5, t, true, out dx, out dy);
-  Check(moved&&dx<0, "a degree and a half of gaze moves back from the edge");
+  moved=m.Update(0, 20, -29.0, t, true, out dx, out dy);
+  Check(moved&&dx<0, "a full degree of gaze moves back from the edge");
 
   // Signs: look left from center moves left, look down moves down, look up
   // moves up.
