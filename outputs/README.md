@@ -1,4 +1,4 @@
-﻿# AirBridge 0.11.8 for Windows 11 x64
+﻿# AirBridge 0.11.9 for Windows 11 x64
 
 ## Head Mouse
 
@@ -67,7 +67,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.11.8 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.11.9 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 
