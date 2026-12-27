@@ -303,11 +303,22 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  SetProcessDPIAware();Application.EnableVisualStyles();Environment.Exit(Probe());
 #else
  if(UpdateInstaller.HandleHelper(Environment.GetCommandLineArgs()))return;
- UpdateInstaller.ShowPendingError();
- UpdateInstaller.Quiesce=QuiesceForUpdate;
- using(var single=new System.Threading.Mutex(false,"Local\\AirBridgeTray",out created)){
- if(!created)return;
- SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new Bridge());}
+ using(var showHome=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\AirBridgeShowHome"))
+ using(var single=new System.Threading.Mutex(false,@"Local\AirBridgeTray",out created)){
+  if(!created){
+   if(!Environment.GetCommandLineArgs().Contains("--tray"))showHome.Set();
+   return;
+  }
+  UpdateInstaller.ShowPendingError();
+  UpdateInstaller.Quiesce=QuiesceForUpdate;
+  SetProcessDPIAware();Application.EnableVisualStyles();
+  var app=new Bridge();
+  using(var activation=new Timer{Interval=250}){
+   activation.Tick+=(s,e)=>{if(!app.calibrating&&showHome.WaitOne(0))app.OpenHome();};
+   activation.Start();
+   Application.Run(app);
+  }
+ }
 #endif
  }
  static void QuiesceForUpdate(){
@@ -738,7 +749,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.16.0")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.16.1")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

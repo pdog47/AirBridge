@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 sealed class AirMouseGuide:Form {
- static readonly string[] names={"Center","Top left","Top right","Bottom right","Bottom left","Test your aim"};
+ static readonly string[] names={"Center","Point right","Point down","Test your aim"};
  readonly AirMouseCalibration session;
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly Timer refresh=new Timer{Interval=100};
@@ -40,6 +40,19 @@ sealed class AirMouseGuide:Form {
    Invalidate();
   };
  }
+ protected override bool ProcessCmdKey(ref Message msg,Keys key){
+  if(session.Step==3){
+   switch(key){
+    case Keys.Left:session.Adjust(-5,0);break;
+    case Keys.Right:session.Adjust(5,0);break;
+    case Keys.Up:session.Adjust(0,5);break;
+    case Keys.Down:session.Adjust(0,-5);break;
+    default:return base.ProcessCmdKey(ref msg,key);
+   }
+   Invalidate();return true;
+  }
+  return base.ProcessCmdKey(ref msg,key);
+ }
  protected override void Dispose(bool disposing){
   if(disposing){refresh.Dispose();heading.Dispose();body.Dispose();small.Dispose();}
   base.Dispose(disposing);
@@ -53,7 +66,7 @@ sealed class AirMouseGuide:Form {
  }
  public void CapturePoint(){
   if(!ContainsFocus||!available())return;
-  bool review=session.Step==5;
+  bool review=session.Step==3;
   warning=session.Capture(clock.ElapsedMilliseconds);warningUntil=clock.ElapsedMilliseconds+1800;
   if(review&&warning==null)DialogResult=DialogResult.OK;
   Invalidate();
@@ -67,12 +80,12 @@ sealed class AirMouseGuide:Form {
   int step=session.Step,h=body.Height,mid=Height/2;
   Color mint=Color.FromArgb(86,237,200),gold=Color.FromArgb(255,202,93),muted=Color.FromArgb(176,199,225);
   bool fresh=session.Fresh(clock.ElapsedMilliseconds);
-  Line(g,"AIRBRIDGE    /    AIR MOUSE     •     "+(step==5?"REVIEW":(step+1)+" OF 5"),small,mint,mid-5*h);
+  Line(g,"AIRBRIDGE    /    AIR MOUSE     •     "+(step==3?"2 / 2    MOUSE":"1 / 2    WRIST    •    "+(step+1)+" OF 3"),small,mint,mid-5*h);
   Line(g,names[step],heading,Color.White,mid-3*h);
-  for(int i=0;i<5;i++){
-   var p=AirMouseMap.Target(ClientRectangle,i);
-   bool active=i==step;
-   using(var pen=new Pen(active?gold:i<step?mint:Color.FromArgb(66,90,116),active?4:2)){
+  for(int i=0;i<(step==3?5:3);i++){
+   var p=step==3?AirMouseMap.Target(ClientRectangle,i):AirMouseMap.GuideTarget(ClientRectangle,i);
+   bool active=step<3&&i==step;
+   using(var pen=new Pen(active?gold:step==3||i<step?mint:Color.FromArgb(66,90,116),active?4:2)){
     int r=active?25:10;
     g.DrawEllipse(pen,p.X-r,p.Y-r,r*2,r*2);
     if(active){
@@ -83,13 +96,13 @@ sealed class AirMouseGuide:Form {
    }
   }
   string action=voice?"Press Space or say “next point”":"Press Space";
-  Line(g,step==5?"Sweep across the screen to check your aim.":"Point the AirPod at the gold target and hold steady.",body,Color.White,mid+3*h);
-  Line(g,action+(step==5?" to save.":" to capture."),body,Color.White,mid+4*h+4);
+  Line(g,step==3?session.Sensitivity:step==0?"Aim at center with a relaxed grip.":step==1?"Turn right as far as feels comfortable.":"Return to center, then angle down comfortably.",body,Color.White,mid+3*h);
+  Line(g,action+(step==3?" to save.":" to capture."),body,Color.White,mid+4*h+4);
   string status=!fresh?"Waiting for motion • Check that the handheld AirPod is streaming":
    warning!=null&&clock.ElapsedMilliseconds<warningUntil?warning:
-   step<3?"The ring is an estimate. Aim at the target even if the ring is off.":step<5?"Learning your grip • Keep holding the AirPod the same way":"Live pointer • Clicking is paused";
-  Line(g,status,small,!fresh||status==warning?gold:mint,mid+6*h);
-  Line(g,"R   Restart         •         Esc   Cancel",small,muted,Height-2*h);
+   step<3?"Follow the direction. The ring does not need to touch the target.":"Try all four corners. Increase sensitivity if you fall short.";
+  Line(g,status,small,!fresh||status==warning?gold:mint,mid+5*h+9);
+  Line(g,"R   Restart         •         Esc   Cancel",small,muted,Height-h);
   if(fresh){
    int x=session.CursorPoint.X-screen.Left,y=session.CursorPoint.Y-screen.Top;
    using(var outline=new Pen(BackColor,8))

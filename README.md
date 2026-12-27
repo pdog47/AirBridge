@@ -13,6 +13,12 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.16.1
+
+Air Mouse now learns three comfortable wrist poses, then lets you tune horizontal and vertical sensitivity while testing each corner. Choose Calibrate Air Mouse to use the new pointing model.
+
+Opening AirBridge again brings Home back from the tray. The title bar shows the running version. Install and restart checks only AirBridge settings, so unrelated files in Downloads no longer delay the restart. The fix takes effect for updates started from 0.16.1 onward.
+
 ## Release 0.16.0
 
 Choose **Air Mouse** on Home to point with an AirPod in your hand. [Setup and calibration](outputs/README.md#air-mouse) cover the live Windows cursor, five targets, and the final aim test. Head Mouse retains its own profile.

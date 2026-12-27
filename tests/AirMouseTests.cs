@@ -36,20 +36,37 @@ static class AirMouseTests {
   // Grip axes deliberately differ from the worn AirPods conventions.
   double[] yaw={179,-171,170,169,-170},pitch={5,22,21,-11,-12},roll={0,3,-3,-2,2};
   long now=300;
-  for(int i=0;i<5;i++){
-   for(int j=0;j<12;j++,now+=20)guide.Sample(now,yaw[i],pitch[i],roll[i]);
+  for(int i=0;i<3;i++){
+   for(int j=0;j<12;j++,now+=20)guide.Sample(now,i==1?-12:0,i==2?-8:0,0);
    check(guide.Capture(now)==null&&guide.Step==i+1,"capture "+i);
-   if(i<4)check(guide.Capture(now)!=null,"no double capture");
+   if(i<2)check(guide.Capture(now)!=null,"no double capture");
   }
+  var aim=AirMouseMap.Load(screen,guide.Data);
+  check(aim!=null,"three point fit");
+  if(aim==null)return bad;
+  check(aim.Map(-12,-8,0)==new Point(-1,959),"comfortable bottom right");
+  check(aim.Map(12,8,0)==new Point(-1920,-120),"top left");
+  check(aim.Map(0,0,35)==AirMouseMap.Target(screen,0),"ignore twist");
+  check(aim.Map(AirMouseMap.Pose(-12,-8,0)*AirMouseMap.Pose(0,0,32))==aim.Map(-12,-8,0),"ignore twist while pointing");
+  check(AirMouseMap.Aim(screen,new[]{Quaternion.Identity,AirMouseMap.Pose(10,0,0),AirMouseMap.Pose(8,0,0)})==null,"parallel directions");
+  for(int j=0;j<25;j++,now+=20)guide.Sample(now,-12,-8,0);
+  check(sink.At.X>=-2&&sink.At.Y>=958,"live bottom right");
+  guide.Adjust(25,0);
+  var tuned=AirMouseMap.Load(screen,guide.Data);
+  var baseline=aim.Map(-5,-3,0);
+  check(tuned.Map(-5,-3,0).X>baseline.X&&tuned.Map(-5,-3,0).Y==baseline.Y,"independent saved sensitivity");
+  guide.Adjust(0,50);
+  check(AirMouseMap.Load(screen,guide.Data).Map(-5,-3,0).Y>baseline.Y,"vertical gain");
   check(guide.Capture(now+500)!=null,"stale review");
-  var map=AirMouseMap.Load(screen,guide.Data);
+  var legacy=new Quaternion[5];
+  for(int i=0;i<5;i++)legacy[i]=AirMouseMap.Pose(yaw[i],pitch[i],roll[i]);
+  var map=AirMouseMap.Load(screen,AirMouseMap.Serialize(legacy));
   check(map!=null,"round trip");
   if(map==null)return bad;
   for(int i=0;i<5;i++){
    var target=AirMouseMap.Target(screen,i);
    check(map.Map(yaw[i],pitch[i],roll[i])==target,"exact point "+i);
-   for(int j=0;j<25;j++,now+=20)guide.Sample(now,yaw[i],pitch[i],roll[i]);
-   check(Math.Abs(sink.At.X-target.X)<=1&&Math.Abs(sink.At.Y-target.Y)<=1,"live preview "+i);
+
   }
   check(sink.Clicks==0,"no calibration clicks");
   check(map.Map(158,-27,-3)==new Point(-1,959),"edge projection");

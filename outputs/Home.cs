@@ -198,7 +198,7 @@ class Home:Form {
  rightOnly.BackColor=mode==BudListen.SoloRight?accent:Color.White;rightOnly.ForeColor=mode==BudListen.SoloRight?Color.White:ink;
  }
  public Home(Icon icon,Action connect,Action leave,Action yeti,Action pods,CheckBox detection,Action macros,Action<BudListen> listenMode){
- Icon=icon;Text="AirBridge";BackColor=Color.FromArgb(242,246,251);Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
+ Icon=icon;Text="AirBridge "+Updates.Current;BackColor=Color.FromArgb(242,246,251);Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
  setListen=listenMode;
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
  ClientSize=new Size(740,700);

@@ -19,6 +19,37 @@ sealed class AirMouseMap {
  readonly Quaternion center;
  readonly Vector3[] corners=new Vector3[4];
  readonly Vector3 normal;
+ // New profiles learn a pointing direction perpendicular to the two wrist
+ // sweeps. Tracking that ray removes twists around the pointing axis.
+ readonly Vector3 forward,right,down;
+ readonly float determinant;
+ public int Horizontal=100,Vertical=100;
+ public static Point GuideTarget(Rectangle screen,int step){
+  var p=Target(screen,0);
+  if(step==1)p.X+=screen.Width/3;
+  if(step==2)p.Y+=screen.Height/3;
+  return p;
+ }
+ Vector3 Ray(Quaternion pose){
+  return Vector3.Transform(forward,Quaternion.Conjugate(center)*pose);
+ }
+ AirMouseMap(Rectangle screen,Quaternion origin,Quaternion horizontal,Quaternion vertical){
+  Screen=screen;center=origin;
+  forward=Vector3.Normalize(Vector3.Cross(Delta(origin,horizontal),Delta(origin,vertical)));
+  right=Ray(horizontal)-forward;down=Ray(vertical)-forward;
+  determinant=Vector3.Dot(forward,Vector3.Cross(right,down));
+ }
+ public static AirMouseMap Aim(Rectangle screen,IList<Quaternion> points){
+  if(points.Count!=3)return null;
+  var m=new AirMouseMap(screen,points[0],points[1],points[2]);
+  float x=m.right.Length(),y=m.down.Length();
+  if(!(x>.035f&&y>.035f&&x<1.3f&&y<1.3f&&m.determinant>.3f*x*y))return null;
+  return m;
+ }
+ static double Reach(double v){
+  // Gentle center for fine aiming, increasing gain near the limits.
+  return v*(.92+.32*Math.Min(1,Math.Abs(v)));
+ }
  static readonly Vector2[] signs={new Vector2(-1,-1),new Vector2(1,-1),new Vector2(1,1),new Vector2(-1,1)};
  public readonly Rectangle Screen;
  public static int Margin(Rectangle screen){return Math.Min(48,Math.Min(screen.Width,screen.Height)/12);}
@@ -49,6 +80,12 @@ sealed class AirMouseMap {
  // Each adjacent pair and the center span one triangle. Extrapolate past the
  // inset targets to reach the outermost pixels, then clip to this monitor.
  public Point Map(Quaternion pose){
+  if(determinant>0){
+   var offset=Ray(pose)-forward;
+   double x=Vector3.Dot(forward,Vector3.Cross(offset,down))/determinant;
+   double y=Vector3.Dot(forward,Vector3.Cross(right,offset))/determinant;
+   return Pixel(Screen,Reach(x*Horizontal/100),Reach(y*Vertical/100));
+  }
   var d=Delta(center,pose);
   for(int i=0;i<4;i++){
    int j=(i+1)%4;
@@ -71,10 +108,12 @@ sealed class AirMouseMap {
   return string.Join(",",points.SelectMany(q=>new[]{q.X,q.Y,q.Z,q.W}).Select(v=>v.ToString("R",CultureInfo.InvariantCulture)));
  }
  public static AirMouseMap Load(Rectangle screen,string data){
-  var parts=data.Split(',');
-  if(parts.Length!=20)return null;
+  var fields=data.Split('|');
+  if(fields.Length!=1&&fields.Length!=3)return null;
+  var parts=fields[0].Split(',');
+  if(parts.Length!=20&&parts.Length!=12)return null;
   var points=new List<Quaternion>();
-  for(int i=0;i<20;i+=4){
+  for(int i=0;i<parts.Length;i+=4){
    var v=new float[4];
    for(int j=0;j<4;j++)
     if(!float.TryParse(parts[i+j],NumberStyles.Float,CultureInfo.InvariantCulture,out v[j]))return null;
@@ -82,7 +121,12 @@ sealed class AirMouseMap {
    if(!(Math.Abs(q.LengthSquared()-1)<.001f))return null;
    points.Add(Quaternion.Normalize(q));
   }
-  return Fit(screen,points);
+  if(points.Count==5)return fields.Length==1?Fit(screen,points):null;
+  var result=Aim(screen,points);
+  if(result==null||fields.Length==1)return result;
+  if(!int.TryParse(fields[1],out result.Horizontal)||!int.TryParse(fields[2],out result.Vertical)||
+     result.Horizontal<50||result.Horizontal>200||result.Vertical<50||result.Vertical>200)return null;
+  return result;
  }
 }
 
@@ -98,7 +142,13 @@ sealed class AirMouseCalibration {
  long last=-1000;
  public Point CursorPoint {get;private set;}
  public int Step {get{return points.Count;}}
- public string Data {get{return AirMouseMap.Serialize(points);}}
+ public string Data {get{return AirMouseMap.Serialize(points)+(map==null?"":"|"+map.Horizontal+"|"+map.Vertical);}}
+ public string Sensitivity {get{return "← / →   Horizontal "+map.Horizontal+"%       ↓ / ↑   Vertical "+map.Vertical+"%";}}
+ public void Adjust(int x,int y){
+  if(map==null)return;
+  map.Horizontal=Math.Max(50,Math.Min(200,map.Horizontal+x));
+  map.Vertical=Math.Max(50,Math.Min(200,map.Vertical+y));
+ }
  public AirMouseCalibration(Rectangle bounds,ICursorSink cursor){
   screen=bounds;sink=cursor;Restart();
  }
@@ -117,9 +167,15 @@ sealed class AirMouseCalibration {
   Point aim;
   if(map!=null)aim=map.Map(q);
   else{
-   // Until both top corners are known, estimate with the usual WPods axes.
+   // Use the measured horizontal axis as soon as it is available.
    var d=AirMouseMap.Delta(Step==0?initial.Value:points[0],q);
-   aim=AirMouseMap.Pixel(screen,(d.X+d.Y)*5,d.Z*9);
+   double x=(d.X+d.Y)*6;
+   if(Step==2){
+    var axis=AirMouseMap.Delta(points[0],points[1]);
+    x=Vector3.Dot(d,axis)/axis.LengthSquared();
+    d-=axis*(float)x;
+   }
+   aim=AirMouseMap.Pixel(screen,x,d.Z*10);
   }
   double alpha=Fresh(now)?1-Math.Exp(-(now-last)/32.0):1;
   last=now;
@@ -129,7 +185,7 @@ sealed class AirMouseCalibration {
  }
  public string Capture(long now){
   if(!Fresh(now))return "Waiting for AirPods motion";
-  if(Step==5)return null;
+  if(Step==3)return null;
   if(recent.Count<4||now-recent.Peek().Item1<120)return "Hold steady for a moment and try again";
   var first=recent.Peek().Item2;
   Quaternion sum=new Quaternion();
@@ -139,11 +195,12 @@ sealed class AirMouseCalibration {
    sum+=Quaternion.Dot(first,q)<0?-q:q;
   }
   var next=Quaternion.Normalize(sum);
-  if(points.Any(p=>AirMouseMap.Delta(p,next).Length()<=.025f))return "Aim farther from the previous points";
+  if(points.Any(p=>AirMouseMap.Delta(p,next).Length()<=.018f))return "Aim farther from the previous points";
+  if(Step==1&&AirMouseMap.Delta(points[0],next).Length()>.65f)return "Use a smaller turn to the right";
   points.Add(next);
   if(Step>=3){
-   var fit=AirMouseMap.Fit(screen,points);
-   if(fit==null){points.RemoveAt(Step-1);return "Aim at the highlighted corner again or press R to restart";}
+   var fit=AirMouseMap.Aim(screen,points);
+   if(fit==null){points.RemoveAt(Step-1);return "Point down from center. Keep the same grip or press R to restart.";}
    map=fit;
   }
   recent.Clear();
