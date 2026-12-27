@@ -11,9 +11,13 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.2
+
+Head Mouse gets a calibration pass and a new click gesture. Choose Calibrate Head Mouse from the tray while Head Mouse is on, then look all around your screen for a few seconds; the app stores your head range in `AirBridge.headmouse.txt` beside the exe and rescales steering so full travel reaches the whole screen, with extra gain near the edges. The click is now a right head tilt: hold Space to freeze the pointer, tilt your head right and back to click there, then release Space to steer again. The nod click is gone.
+
 ## Release 0.11.1
 
-Head Mouse ships in this version, with Head Dial from 0.10.0. This patch fixes up and down steering to match live tracker pitch and adds a Space hold: hold Space to freeze the pointer, nod once to click there, then release Space to steer again. Head Dial and the nod down / nod up gestures now use the same live pitch sign. People still on [v0.9.1](https://github.com/pdog47/AirBridge/releases/tag/v0.9.1) quit AirBridge and replace `AirBridge.exe` by hand once. That build only opens a download page. Official builds from 0.10.0 on use Check for updates, then Install and restart. Install uses the asset named `AirBridge.exe`, and only when its SHA256 matches the digest GitHub publishes for that asset. Other files on the release are not installed.
+Head Mouse ships in this version, with Head Dial from 0.10.0. This patch fixed up and down steering to match live tracker pitch and added a Space hold with a nod click. People still on [v0.9.1](https://github.com/pdog47/AirBridge/releases/tag/v0.9.1) quit AirBridge and replace `AirBridge.exe` by hand once. That build only opens a download page. Official builds from 0.10.0 on use Check for updates, then Install and restart. Install uses the asset named `AirBridge.exe`, and only when its SHA256 matches the digest GitHub publishes for that asset. Other files on the release are not installed.
 
 `Build-All.ps1` is the local release build. There is no pack script and no GitHub Actions workflow. The public release has two files: `AirBridge.exe`, and the optional `AirBridge-Tracker.zip`. Extract the zip beside the exe so `Tracker\aap-headtracker.exe` sits next to it. Leave out `AirBridge.Test.exe`, preferences, logs, and `work`. The tracker binary is GPL-3.0-only. Keep its source in `outputs/TrackerSource`.
 

@@ -22,6 +22,11 @@ class HeadMouseMotionTests {
   InvalidReset();
   StaleBackwardsDuplicate();
   ResetClears();
+  CalibrationRange();
+  CalibrationFailure();
+  CalibrationValidation();
+  CalibratedSteering();
+  CalibrationSurvives();
   if (bad==0) Console.WriteLine("PASS "+checks);
   else Console.WriteLine("bad="+bad+" checks="+checks);
   return bad;
@@ -440,6 +445,172 @@ class HeadMouseMotionTests {
   Check(moved&&dx>0, "moves after reset relative to new neutral");
  }
 
+ static void CalibrationRange() {
+  HeadMouseMotion m=new HeadMouseMotion();
+  int dx, dy;
+  Check(!m.HasCalibration, "starts uncalibrated");
+  double rMin, rMax, pMin, pMax;
+  Check(!m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "get without calibration is false");
+  m.BeginCalibration();
+  long t=0;
+  for (int i=0; i<100; i++) {
+   t+=20;
+   double right=30-i*0.6, pitch=-20+i*0.4;
+   m.Update(-right, pitch, 0, t, true, out dx, out dy);
+  }
+  Check(m.EndCalibration(), "full sweep calibrates");
+  Check(m.HasCalibration, "has calibration after sweep");
+  Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "get calibration after sweep");
+  EqDouble(rMin, -29.4, "right min");
+  EqDouble(rMax, 30.0, "right max");
+  EqDouble(pMin, -20.0, "pitch min");
+  EqDouble(pMax, 19.6, "pitch max");
+ }
+
+ static void CalibrationFailure() {
+  HeadMouseMotion m=new HeadMouseMotion();
+  int dx, dy;
+  m.BeginCalibration();
+  for (int i=0; i<10; i++) m.Update(0, 0, -(i+1), 20+i*20, true, out dx, out dy);
+  Check(!m.EndCalibration(), "too few samples fails");
+  Check(!m.HasCalibration, "no calibration after too few samples");
+
+  m=new HeadMouseMotion();
+  m.BeginCalibration();
+  for (int i=0; i<60; i++) m.Update(0, 0, -5, 20+i*20, true, out dx, out dy);
+  Check(!m.EndCalibration(), "tiny span fails");
+  Check(!m.HasCalibration, "no calibration after tiny span");
+
+  // A failed re-capture keeps the old working range.
+  m=new HeadMouseMotion();
+  m.SetCalibration(-30, 30, -20, 20);
+  m.BeginCalibration();
+  for (int i=0; i<5; i++) m.Update(0, 0, -(i+1), 20+i*20, true, out dx, out dy);
+  Check(!m.EndCalibration(), "failed recapture fails");
+  Check(m.HasCalibration, "old range survives a failed recapture");
+  double rMin, rMax, pMin, pMax;
+  Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "get after failed recapture");
+  EqDouble(rMin, -30, "old right min kept");
+  EqDouble(rMax, 30, "old right max kept");
+ }
+
+ static void CalibrationValidation() {
+  HeadMouseMotion m=new HeadMouseMotion();
+  m.SetCalibration(-30, 30, -20, 20);
+  Check(m.HasCalibration, "set calibration applies");
+  double rMin, rMax, pMin, pMax;
+  m.SetCalibration(30, -30, -20, 20);
+  m.GetCalibration(out rMin, out rMax, out pMin, out pMax);
+  EqDouble(rMin, -30, "inverted range ignored");
+  m.SetCalibration(double.NaN, 30, -20, 20);
+  m.GetCalibration(out rMin, out rMax, out pMin, out pMax);
+  EqDouble(rMin, -30, "nan range ignored");
+  m.SetCalibration(0, 4, -20, 20);
+  m.GetCalibration(out rMin, out rMax, out pMin, out pMax);
+  EqDouble(rMin, -30, "short span ignored");
+  m.SetCalibration(-200, 200, -20, 20);
+  m.GetCalibration(out rMin, out rMax, out pMin, out pMax);
+  EqDouble(rMin, -30, "oversized span ignored");
+  m.SetCalibration(-30, 30, 20, -20);
+  m.GetCalibration(out rMin, out rMax, out pMin, out pMax);
+  EqDouble(pMin, -20, "inverted pitch range ignored");
+ }
+
+ // Calibrated range -30..30 right, -20..20 pitch; screen 660x440 makes both
+ // base rates exactly 10 px/deg. Edge boost is 1.0, so edges run at 2x.
+ static void CalibratedSteering() {
+  int dx, dy;
+  HeadMouseMotion m=Calib();
+  m.Update(0, 0, 0, 0, true, out dx, out dy);
+  int center=Sum(m, -1, 0, 0, 20, 200);
+  Check(center>=9&&center<=11, "center 1 degree is about 10 px");
+  Check(center>0, "center direction right");
+
+  HeadMouseMotion e=Calib();
+  e.Update(0, 0, -28, 0, true, out dx, out dy);
+  int edge=Sum(e, 0, 0, -29, 20, 200);
+  Check(edge>=17&&edge<=19, "edge 1 degree is about 17.7 px");
+  Check(edge>center*1.7, "edge boost is clearly higher than center");
+
+  HeadMouseMotion c=Calib();
+  c.Update(0, 0, -32, 0, true, out dx, out dy);
+  int beyond=Sum(c, 0, 0, -33, 20, 200);
+  Check(beyond>=19&&beyond<=21, "beyond the range clamps to the edge gain");
+
+  HeadMouseMotion s=Calib();
+  s.Update(0, 0, 0, 0, true, out dx, out dy);
+  s.Update(-5, 0, 0, 20, true, out dx, out dy);
+  Check(dx>0&&dy==0, "calibrated right sign");
+  s=Calib();
+  s.Update(0, 0, 0, 0, true, out dx, out dy);
+  s.Update(0, 5, 0, 20, true, out dx, out dy);
+  Check(dy<0&&dx==0, "calibrated up sign");
+
+  HeadMouseMotion p=Calib();
+  p.Update(0, -16, 0, 0, true, out dx, out dy);
+  int pitchEdge=Sum(p, 0, -17, 0, 20, 200);
+  Check(pitchEdge>=15&&pitchEdge<=17, "pitch edge boost applies");
+  Check(pitchEdge>0, "pitch edge direction down");
+
+  HeadMouseMotion d=new HeadMouseMotion();
+  d.SetCalibration(-30, 30, -20, 20);
+  d.SetScreenSpan(0, 0);
+  d.SetScreenSpan(-1, 1080);
+  d.Update(0, 0, 0, 0, true, out dx, out dy);
+  int fallback=Sum(d, -1, 0, 0, 20, 200);
+  Check(fallback>=28&&fallback<=31, "default screen span stands in");
+ }
+
+ static void CalibrationSurvives() {
+  int dx, dy;
+  HeadMouseMotion m=Calib();
+  Check(m.HasCalibration, "calibrated before reset");
+  m.Update(0, 0, -5, 20, true, out dx, out dy);
+  m.Reset();
+  Check(m.HasCalibration, "range survives reset");
+  m.Update(0, 0, 0, 5000, true, out dx, out dy);
+  int after=Sum(m, -1, 0, 0, 5020, 200);
+  Check(after>=9&&after<=11, "calibrated steering after reset");
+
+  m=Calib();
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
+  m.Update(0, 0, 0, 521, true, out dx, out dy);
+  Check(m.HasCalibration, "range survives a stale gap");
+  int staleAfter=Sum(m, -1, 0, 0, 541, 200);
+  Check(staleAfter>=9&&staleAfter<=11, "calibrated steering after stale");
+
+  m=Calib();
+  m.BeginCalibration();
+  Check(m.HasCalibration, "range kept during capture");
+  long t=0;
+  for (int i=0; i<100; i++) {
+   t+=20;
+   double right=-20+i*0.4, pitch=10-i*0.2;
+   m.Update(-right, pitch, 0, t, true, out dx, out dy);
+  }
+  Check(m.EndCalibration(), "recapture succeeds");
+  double rMin, rMax, pMin, pMax;
+  Check(m.GetCalibration(out rMin, out rMax, out pMin, out pMax), "get after recapture");
+  EqDouble(rMin, -20.0, "recaptured right min");
+  EqDouble(rMax, 19.6, "recaptured right max");
+ }
+
+ static HeadMouseMotion Calib() {
+  HeadMouseMotion m=new HeadMouseMotion();
+  m.SetCalibration(-30, 30, -20, 20);
+  m.SetScreenSpan(660, 440);
+  return m;
+ }
+
+ static int Sum(HeadMouseMotion m, double yaw, double pitch, double roll, long t, int samples) {
+  int dx, dy, sum=0;
+  for (int i=0; i<samples; i++) {
+   m.Update(yaw, pitch, roll, t+i*20, true, out dx, out dy);
+   sum+=dx+dy;
+  }
+  return sum;
+ }
+
  static HeadMouseMotion Cal(bool wpods, double yaw, double pitch, double roll, long t) {
   HeadMouseMotion m=new HeadMouseMotion();
   int dx, dy;
@@ -469,5 +640,12 @@ class HeadMouseMotionTests {
   if (got==want) return;
   bad++;
   Console.WriteLine("FAIL "+name+" got "+got+" want "+want);
+ }
+
+ static void EqDouble(double got, double want, string name) {
+  checks++;
+  if (Math.Abs(got-want)<=1e-9) return;
+  bad++;
+  Console.WriteLine("FAIL "+name+" got "+got.ToString("R")+" want "+want.ToString("R"));
  }
 }

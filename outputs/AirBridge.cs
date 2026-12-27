@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Linq;
@@ -92,6 +93,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  void LoadRoutePrefs(){
  try{if(File.Exists(routePath)){var lines=File.ReadAllLines(routePath);if(lines.Length>0)routeSaved=lines[0]??"";if(lines.Length>1)routeExplicit=lines[1]??"";}}catch{}
  try{if(File.Exists(budsPath)){int m;if(int.TryParse(File.ReadAllText(budsPath).Trim(),out m)&&m>=0&&m<=2)budState.Mode=(BudListen)m;budState.Ready=true;if(budState.Mode==BudListen.SoloLeft||budState.Mode==BudListen.SoloRight){budState.ChosenSolo=budState.Mode;budState.HasSolo=true;}}}catch{}
+ try{if(File.Exists(headMouseCalibPath)){var parts=File.ReadAllText(headMouseCalibPath).Split(',');double a,b,c,d;if(parts.Length>=4&&double.TryParse(parts[0],NumberStyles.Float,CultureInfo.InvariantCulture,out a)&&double.TryParse(parts[1],NumberStyles.Float,CultureInfo.InvariantCulture,out b)&&double.TryParse(parts[2],NumberStyles.Float,CultureInfo.InvariantCulture,out c)&&double.TryParse(parts[3],NumberStyles.Float,CultureInfo.InvariantCulture,out d)){savedCalib=true;savedRightMin=a;savedRightMax=b;savedPitchMin=c;savedPitchMax=d;}}}catch{}
  }
  void SaveRoutePrefs(){
  try{File.WriteAllLines(routePath,new[]{routeSaved??"",routeExplicit??""});}catch{}
@@ -279,6 +281,12 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
 #endif
  IntPtr headMouseHwnd;
  ToolStripMenuItem headMouseItem;
+ ToolStripMenuItem calibrateItem;
+ Timer calibrateTimer=new Timer{Interval=6000};
+ bool calibrating;
+ bool savedCalib;
+ double savedRightMin,savedRightMax,savedPitchMin,savedPitchMax;
+ string headMouseCalibPath=Path.Combine(Application.StartupPath,"AirBridge.headmouse.txt");
  string trayBase="";
  NotifyIcon tray=new NotifyIcon();
  Timer poll=new Timer{Interval=1500};
@@ -327,9 +335,11 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  var menu=new ContextMenuStrip();menu.Items.Add("Home",null,(s,e)=>OpenHome());menu.Items.Add("Gestures && macros",null,(s,e)=>OpenMacros());
  menu.Items.Add("Head Dial (Ctrl+Alt+D)",null,(s,e)=>ToggleHeadDial());menu.Items.Add("Head Dial demo",null,(s,e)=>OpenHeadDialDemo());
  headMouseItem=new ToolStripMenuItem("Head Mouse (off)");headMouseItem.ToolTipText="Opt-in for this run only. Ctrl+Alt+H stops Head Mouse.";headMouseItem.Click+=(s,e)=>ToggleHeadMouse();menu.Items.Add(headMouseItem);
+ calibrateItem=new ToolStripMenuItem("Calibrate Head Mouse");calibrateItem.ToolTipText="Look all around your screen for a few seconds so Head Mouse learns your head range.";calibrateItem.Click+=(s,e)=>StartHeadMouseCalibration();calibrateItem.Enabled=false;menu.Items.Add(calibrateItem);
+ calibrateTimer.Tick+=(s,e)=>FinishHeadMouseCalibration();
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
  Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
- FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();UnregisterHeadMouseHotkey();if(macros!=null){macros.StopHeadMouseQuiet();macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
+ FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();calibrateTimer.Stop();UnregisterDialHotkey();UnregisterHeadMouseHotkey();if(macros!=null){macros.StopHeadMouseQuiet();macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
  return;
@@ -363,7 +373,34 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   if(macros.HeadMouseOn){macros.ToggleHeadMouse();SyncHeadMouseUi();return;}
   if(!RegisterHeadMouseHotkey()){ExplainHeadMouse("Ctrl+Alt+H is already in use. Head Mouse stays off.");return;}
   if(headDial!=null&&headDial.IsOpen){headDial.Close();headDialLive=false;}
-  if(!macros.ToggleHeadMouse())UnregisterHeadMouseHotkey();
+  if(macros.ToggleHeadMouse()){
+   if(savedCalib)macros.SetHeadMouseCalibration(savedRightMin,savedRightMax,savedPitchMin,savedPitchMax);
+  }else UnregisterHeadMouseHotkey();
+  SyncHeadMouseUi();}
+ void StartHeadMouseCalibration(){
+  if(macros==null)return;
+  if(!macros.HeadMouseOn){ExplainHeadMouse("Turn on Head Mouse first, then calibrate.");return;}
+  if(calibrating)return;
+  if(!macros.BeginHeadMouseCalibration()){ExplainHeadMouse("Calibration could not start.");return;}
+  calibrating=true;SyncHeadMouseUi();
+  ExplainHeadMouse("Look all around your screen now - left edge, right edge, top, bottom. The result arrives in a few seconds.");
+  calibrateTimer.Stop();calibrateTimer.Start();}
+ void FinishHeadMouseCalibration(){
+  calibrateTimer.Stop();
+  if(!calibrating)return;
+  calibrating=false;
+  bool ok;
+  try{ok=macros.EndHeadMouseCalibration();}catch{ok=false;}
+  if(ok){
+   double rMin,rMax,pMin,pMax;
+   if(macros.GetHeadMouseCalibration(out rMin,out rMax,out pMin,out pMax)){
+    savedCalib=true;savedRightMin=rMin;savedRightMax=rMax;savedPitchMin=pMin;savedPitchMax=pMax;
+    try{File.WriteAllText(headMouseCalibPath,string.Format(CultureInfo.InvariantCulture,"{0:R},{1:R},{2:R},{3:R}",rMin,rMax,pMin,pMax));}catch{}
+   }
+   ExplainHeadMouse("Calibrated. Edge-to-edge head travel now reaches the whole screen.");
+  }else{
+   ExplainHeadMouse("Not enough travel captured. Look wider across your screen, then calibrate again.");
+  }
   SyncHeadMouseUi();}
  void StopHeadMouseAndRecenter(){
   if(macros==null)return;
@@ -375,6 +412,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  void SyncHeadMouseUi(){
   bool on=macros!=null&&macros.HeadMouseOn;
   if(headMouseItem!=null){headMouseItem.Checked=on;headMouseItem.Text=on?"Head Mouse (on)":"Head Mouse (off)";}
+  if(calibrateItem!=null)calibrateItem.Enabled=on&&!calibrating;
   ApplyTrayText();}
  void ApplyTrayText(){
   if(tray==null)return;
@@ -494,11 +532,11 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.11.1")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.11.2")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();
- bad+=HeadMouseNodTests.Run();
+ bad+=HeadMouseTiltTests.Run();
  bad+=HeadMouseControllerTests.Run();
  bad+=HeadDialLive.CheckHotkey(bridge);
  bad+=bridge.CheckHeadMouseHotkey();

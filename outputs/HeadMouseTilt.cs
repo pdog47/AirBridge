@@ -1,26 +1,24 @@
 using System;
 
-// One left click from a deliberate chin-down nod while Head Mouse is on.
+// One left click from a deliberate right head tilt while Head Mouse is on.
 // Pure detector: no cursor motion and no OS input. Feed it the same tracker
 // sample as HeadMouseMotion, and only while the pointer is active.
 //
 // Sign and units. Yaw, pitch and roll are raw tracker degrees (packet offsets 24,
 // 32, 40). On live WPods hardware pitch rises when the chin lifts (positive is
-// up), so a chin-down nod is a drop in pitch (negative change), the same live
-// sign HeadMouseMotion uses. Do not pass a negated pitch. Time is milliseconds on
-// one clock. A gap over StaleMs (500, same as HeadMouseMotion) or a backwards
-// stamp resets. That sample becomes the new neutral. Cancel is set when a
-// candidate was open.
-// Horizontal aim uses HeadMouseMotion's right axis, in degrees:
+// up), and the horizontal axis is the same one HeadMouseMotion uses:
 //   right = -(wpods ? yaw + roll : -roll)
-// Positive right is pointer-right. With wpods false, yaw alone is not horizontal.
-// Roll is part of that axis. Pitch is not wrapped; the right axis wraps at +-180.
+// Positive right is pointer-right, so a right tilt (roll to the right on WPods,
+// or a right yaw) moves the right axis up. Pitch is the quiet axis here.
+// Time is milliseconds on one clock. A gap over StaleMs (500, same as
+// HeadMouseMotion) or a backwards stamp resets. That sample becomes the new
+// neutral. Cancel is set when a candidate was open.
 //
 // Update returns LeftClick (0) once, or None (-1). Then read the edges:
 //   Started   this sample began a candidate. Freeze the screen point now.
 //   Candidate / Freeze   true from Started through the LeftClick sample.
 //   Cancel    the candidate died. Do not click.
-// AnchorPitchDeg is the aim pitch (raw tracker pitch; it drops during chin-down). AnchorYawDeg and
+// AnchorPitchDeg is the aim pitch (raw tracker pitch). AnchorYawDeg and
 // AnchorRollDeg are the raw aim sample. AnchorRightDeg is the aim on the
 // pointer-right axis. HasAnchor stays set until Reset, Disarm, or a bad sample.
 //
@@ -29,23 +27,26 @@ using System;
 //   if Freeze: do not apply pointer deltas. On LeftClick, one left click
 //     at the screen point captured on Started.
 //   else: motion.Update with this sample.
-// HeadMouseMotion.Reset() on the way out makes the next pose neutral, so the nod is not a
-// cursor jump. The screen point stays where it was when the nod began.
+// HeadMouseMotion.Reset() on the way out makes the next pose neutral, so the
+// tilt is not a cursor jump. The screen point stays where it was when the
+// tilt began.
 // Disarm() when the pointer turns off. It cancels a live freeze and ignores
 // later samples until Arm(). Reset() clears the same way but stays armed
 // (recenter while Head Mouse is still on). Default is armed.
 //
-// What is not a click. Slow and medium pitch (ordinary aiming) follows or
-// waits and never starts. A fast look that does not come back cancels when
-// WindowMs runs out. A shake is a horizontal excursion past HorizontalRejectDeg.
-// A dip that never reaches DepthDeg, a one-frame spike, a second dip before
-// the return has been still for DebounceMs, and any nod inside CooldownMs
-// or SettleMs do not click. Non-finite values and angles over 360 reset.
-class HeadMouseNod {
+// What is not a click. Slow and medium right-axis motion (ordinary aiming)
+// follows or waits and never starts. A fast look that does not come back
+// cancels when WindowMs runs out. A pitch shake is a vertical excursion past
+// PitchRejectDeg. A tilt that never reaches DepthDeg, a one-frame spike, a
+// second tilt before the return has been still for DebounceMs, and any tilt
+// inside CooldownMs or SettleMs do not click. A tilt to the left is the
+// opposite direction and never starts. Non-finite values and angles over 360
+// reset.
+class HeadMouseTilt {
  public const int None=-1, LeftClick=0;
  public const double CandidateDeg=3, DepthDeg=14, ReturnDeg=4;
- public const double HorizontalQuietDeg=12, HorizontalRejectDeg=18, BounceDeg=6;
- public const double MinDownDegPerSec=50, SlewDegPerSec=32;
+ public const double PitchQuietDeg=12, PitchRejectDeg=18, BounceDeg=6;
+ public const double MinRightDegPerSec=50, SlewDegPerSec=32;
  public const long DebounceMs=80, CooldownMs=450, WindowMs=520, MinStrokeMs=80, SettleMs=200, StaleMs=500;
 
  const int Idle=0, Holding=1, Cooling=2, Settling=3;
@@ -130,16 +131,16 @@ class HeadMouseNod {
   }
 
   if (phase==Idle) {
-   double down=neutralPitch-pitchDeg;
-   double side=Math.Abs(Wrap(right-neutralRight));
+   double risen=right-neutralRight;
+   double side=Math.Abs(pitchDeg-neutralPitch);
    bool slow=Math.Abs(pitchRate)<=SlewDegPerSec&&Math.Abs(rightRate)<=SlewDegPerSec;
-   if (down>=CandidateDeg&&pitchRate<=-MinDownDegPerSec&&side<=HorizontalQuietDeg) {
+   if (risen>=CandidateDeg&&rightRate>=MinRightDegPerSec&&side<=PitchQuietDeg) {
     AnchorPitchDeg=neutralPitch;
     AnchorYawDeg=seenYaw;
     AnchorRollDeg=seenRoll;
     AnchorRightDeg=neutralRight;
     HasAnchor=true;
-    peak=down;
+    peak=risen;
     startMs=nowMs;
     debounceAt=-1;
     phase=Holding;
@@ -159,10 +160,10 @@ class HeadMouseNod {
    return None;
   }
 
-  double dropped=AnchorPitchDeg-pitchDeg;
-  if (dropped>peak) peak=dropped;
-  if (Math.Abs(Wrap(right-AnchorRightDeg))>HorizontalRejectDeg) return CancelHold(nowMs,pitchDeg,right);
-  bool back=Math.Abs(pitchDeg-AnchorPitchDeg)<=ReturnDeg;
+  double swung=right-AnchorRightDeg;
+  if (swung>peak) peak=swung;
+  if (Math.Abs(pitchDeg-AnchorPitchDeg)>PitchRejectDeg) return CancelHold(nowMs,pitchDeg,right);
+  bool back=Math.Abs(right-AnchorRightDeg)<=ReturnDeg;
   long held=nowMs-startMs;
   if (back&&held<MinStrokeMs) return CancelHold(nowMs,pitchDeg,right);
   if (back&&peak<DepthDeg) return CancelHold(nowMs,pitchDeg,right);
@@ -177,7 +178,7 @@ class HeadMouseNod {
     return LeftClick;
    }
   } else {
-   if (debounceAt>=0&&AnchorPitchDeg-pitchDeg>=BounceDeg) return CancelHold(nowMs,pitchDeg,right);
+   if (debounceAt>=0&&right-AnchorRightDeg>=BounceDeg) return CancelHold(nowMs,pitchDeg,right);
    if (debounceAt>=0) debounceAt=-1;
    if (held>WindowMs) return CancelHold(nowMs,pitchDeg,right);
   }

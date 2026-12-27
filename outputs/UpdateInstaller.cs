@@ -606,6 +606,7 @@ static class UpdateInstaller {
   return name.Equals("Preferences.txt", StringComparison.OrdinalIgnoreCase)
    || name.Equals("AirBridge.routing.txt", StringComparison.OrdinalIgnoreCase)
    || name.Equals("AirBridge.buds.txt", StringComparison.OrdinalIgnoreCase)
+   || name.Equals("AirBridge.headmouse.txt", StringComparison.OrdinalIgnoreCase)
    || name.Equals("AirBridge.release.url", StringComparison.OrdinalIgnoreCase);
  }
  static void StopTrackerUnder(string installDir) {
@@ -834,18 +835,18 @@ static class UpdateInstaller {
    File.Copy(exit0, Path.Combine(hashed, InstallName), true);
    string good = Path.Combine(hashed, InstallName);
    string digest = HashFile(good);
-   try { Validate(good, "sha256:" + digest.ToUpperInvariant(), "0.11.1", good); Miss(ref bad, "same path"); }
+   try { Validate(good, "sha256:" + digest.ToUpperInvariant(), "0.11.2", good); Miss(ref bad, "same path"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, digest, "0.11.1", Path.Combine(hashed, "other.exe")); Miss(ref bad, "current name"); }
+   try { Validate(good, digest, "0.11.2", Path.Combine(hashed, "other.exe")); Miss(ref bad, "current name"); }
    catch (InvalidOperationException) {}
    File.Copy(exit0, Path.Combine(hashed, "Preferences.txt"), true);
-   try { Validate(Path.Combine(hashed, "Preferences.txt"), HashFile(Path.Combine(hashed, "Preferences.txt")), "0.11.1", good); Miss(ref bad, "prefs source"); }
+   try { Validate(Path.Combine(hashed, "Preferences.txt"), HashFile(Path.Combine(hashed, "Preferences.txt")), "0.11.2", good); Miss(ref bad, "prefs source"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, new string('a', 64), "0.11.1", good); Miss(ref bad, "mismatch"); }
+   try { Validate(good, new string('a', 64), "0.11.2", good); Miss(ref bad, "mismatch"); }
    catch (InvalidOperationException) {}
    try { Validate(good, digest, "0.11.1\\calc", good); Miss(ref bad, "version"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, "1234", "0.11.1", good); Miss(ref bad, "short hash"); }
+   try { Validate(good, "1234", "0.11.2", good); Miss(ref bad, "short hash"); }
    catch (InvalidOperationException) {}
    if (Parse("1\n0\n0\n0\n0.11.1\n" + digest + "\n" + good + "\n" + good) != null) Miss(ref bad, "v1 pending");
    string other = Path.Combine(work, "other");
@@ -989,7 +990,7 @@ static class UpdateInstaller {
   job.Pid = pid;
   job.Started = 0;
   job.Stay = stay;
-  job.Version = "0.11.1";
+  job.Version = "0.11.2";
   job.Hash = hash;
   job.Source = Path.GetFullPath(source);
   job.Target = Path.GetFullPath(target);
@@ -1005,6 +1006,7 @@ static class UpdateInstaller {
   File.WriteAllText(Path.Combine(dir, "Preferences.txt"), "pref-keep", Utf8);
   File.WriteAllText(Path.Combine(dir, "AirBridge.routing.txt"), "route-keep", Utf8);
   File.WriteAllText(Path.Combine(dir, "AirBridge.buds.txt"), "buds-keep", Utf8);
+  File.WriteAllText(Path.Combine(dir, "AirBridge.headmouse.txt"), "headmouse-keep", Utf8);
   File.WriteAllText(Path.Combine(dir, "AirBridge.release.url"), "https://example.invalid/rel", Utf8);
   File.WriteAllText(Path.Combine(dir, "Notes.txt"), "note-keep", Utf8);
  }
@@ -1012,6 +1014,7 @@ static class UpdateInstaller {
   return File.ReadAllText(Path.Combine(dir, "Preferences.txt")) == "pref-keep"
    && File.ReadAllText(Path.Combine(dir, "AirBridge.routing.txt")) == "route-keep"
    && File.ReadAllText(Path.Combine(dir, "AirBridge.buds.txt")) == "buds-keep"
+   && File.ReadAllText(Path.Combine(dir, "AirBridge.headmouse.txt")) == "headmouse-keep"
    && File.ReadAllText(Path.Combine(dir, "AirBridge.release.url")) == "https://example.invalid/rel"
    && File.ReadAllText(Path.Combine(dir, "Notes.txt")) == "note-keep";
  }
@@ -1264,7 +1267,7 @@ static class UpdateInstaller {
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_ROOT"] = root;
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_SOURCE_EXE"] = source;
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_HASH"] = hash;
-  psi.EnvironmentVariables["AIRBRIDGE_UPDATE_VERSION"] = "0.11.1";
+  psi.EnvironmentVariables["AIRBRIDGE_UPDATE_VERSION"] = "0.11.2";
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_HOST"] = "1";
   if (!string.IsNullOrEmpty(tamper)) psi.EnvironmentVariables["AIRBRIDGE_UPDATE_TAMPER"] = tamper;
   if (!string.IsNullOrEmpty(other)) psi.EnvironmentVariables["AIRBRIDGE_UPDATE_OTHER"] = other;

@@ -17,18 +17,90 @@ using System;
 // backward call Reset; the sample that showed a gap or rewind becomes the new
 // neutral. Duplicate timestamps emit nothing and change nothing. Update returns
 // true when dx or dy is non-zero. No OS calls.
+//
+// Calibration. BeginCalibration() opens a capture window: every valid sample's
+// wrapped right axis and raw pitch feed running min/max while steering keeps
+// working unchanged. EndCalibration() closes the window and, when the capture
+// has enough travel (MinCalSamples samples, spans of at least MinRightSpanDeg
+// and MinPitchSpanDeg), stores that range as the calibrated head frame. A
+// failed capture changes nothing: any previously stored range stays.
+// With a stored range, steering is calibrated: the per-axis base rate is
+// PixelsPerDegX = screenWidth / (rightSpan + 2*pad) and the same for pitch with
+// the screen height, where pad = PaddingFrac * span. The screen span comes from
+// SetScreenSpan; until set, DefaultScreenW x DefaultScreenH stands in. The
+// current head position inside the range then boosts the rate near the edges:
+//   gain(n) = 1 + EdgeBoost * (2*n - 1)^2,  n = norm(angle) clamped to [0,1].
+// So the center of the range steers at the base rate and both edges steer at
+// 1 + EdgeBoost times it, which makes full-screen travel reachable. The gain is
+// applied when offset pixels accrue, using the current wrapped right axis (or
+// raw pitch). Dead zone, lag, speed cap and owed clamps are unchanged. Angles
+// beyond the stored range clamp to the edge gain. SetCalibration restores a
+// persisted range (values validated: finite, each span within [5, 360] deg);
+// GetCalibration copies it back. Reset and every internal reset keep the stored
+// range, the screen span and the capture window; only BeginCalibration starts a
+// fresh capture and only a successful EndCalibration replaces the range.
 class HeadMouseMotion {
  public const double DeadZoneDeg=0.5, PixelsPerDeg=10, SmoothMs=45, MaxPixelsPerSec=900, MaxOwedPx=1800;
  public const long StaleMs=500;
+ public const double EdgeBoost=1.0, PaddingFrac=0.05;
+ public const int MinCalSamples=40;
+ public const double MinRightSpanDeg=10, MinPitchSpanDeg=8;
+ public const int DefaultScreenW=1920, DefaultScreenH=1080;
 
  double anchorRight, anchorUp, owedX, owedY, carryX, carryY;
  long lastMs;
  bool calibrated;
+ bool capturing, hasRange;
+ double calMinRight, calMaxRight, calMinPitch, calMaxPitch;
+ double rangeMinRight, rangeMaxRight, rangeMinPitch, rangeMaxPitch;
+ long calSamples;
+ int screenW, screenH;
+
+ public bool HasCalibration { get { return hasRange; } }
 
  public void Reset() {
   anchorRight=anchorUp=owedX=owedY=carryX=carryY=0;
   lastMs=0;
   calibrated=false;
+ }
+
+ public void BeginCalibration() {
+  capturing=true;
+  calSamples=0;
+  calMinRight=calMaxRight=calMinPitch=calMaxPitch=double.NaN;
+ }
+
+ public bool EndCalibration() {
+  capturing=false;
+  if (calSamples<MinCalSamples) return false;
+  double spanRight=calMaxRight-calMinRight, spanPitch=calMaxPitch-calMinPitch;
+  if (spanRight<MinRightSpanDeg||spanPitch<MinPitchSpanDeg) return false;
+  rangeMinRight=calMinRight; rangeMaxRight=calMaxRight;
+  rangeMinPitch=calMinPitch; rangeMaxPitch=calMaxPitch;
+  hasRange=true;
+  return true;
+ }
+
+ public bool GetCalibration(out double rightMin, out double rightMax, out double pitchMin, out double pitchMax) {
+  rightMin=rightMax=pitchMin=pitchMax=0;
+  if (!hasRange) return false;
+  rightMin=rangeMinRight; rightMax=rangeMaxRight;
+  pitchMin=rangeMinPitch; pitchMax=rangeMaxPitch;
+  return true;
+ }
+
+ public void SetCalibration(double rightMin, double rightMax, double pitchMin, double pitchMax) {
+  if (Bad(rightMin)||Bad(rightMax)||Bad(pitchMin)||Bad(pitchMax)) return;
+  double spanRight=rightMax-rightMin, spanPitch=pitchMax-pitchMin;
+  if (spanRight<5||spanRight>360||spanPitch<5||spanPitch>360) return;
+  rangeMinRight=rightMin; rangeMaxRight=rightMax;
+  rangeMinPitch=pitchMin; rangeMaxPitch=pitchMax;
+  hasRange=true;
+ }
+
+ public void SetScreenSpan(int widthPx, int heightPx) {
+  if (widthPx<=0||heightPx<=0) return;
+  screenW=widthPx; screenH=heightPx;
  }
 
  public bool Update(double yawDeg, double pitchDeg, double rollDeg, long nowMs, bool wpods, out int dx, out int dy) {
@@ -37,6 +109,8 @@ class HeadMouseMotion {
   double left=wpods?yawDeg+rollDeg:-rollDeg;
   if (Bad(left)) { Reset(); return false; }
   double right=-left, up=pitchDeg;
+
+  if (capturing) Track(Wrap180(right), up);
 
   if (!calibrated) {
    Calibrate(right, up, nowMs);
@@ -53,8 +127,8 @@ class HeadMouseMotion {
 
   double offRight=Wrap180(right-anchorRight);
   double offUp=up-anchorUp;
-  if (Math.Abs(offRight)>DeadZoneDeg) { anchorRight+=offRight; owedX+=offRight*PixelsPerDeg; }
-  if (Math.Abs(offUp)>DeadZoneDeg) { anchorUp+=offUp; owedY-=offUp*PixelsPerDeg; }
+  if (Math.Abs(offRight)>DeadZoneDeg) { anchorRight+=offRight; owedX+=offRight*PixelsRight(right); }
+  if (Math.Abs(offUp)>DeadZoneDeg) { anchorUp+=offUp; owedY-=offUp*PixelsPitch(up); }
   if (owedX>MaxOwedPx) owedX=MaxOwedPx;
   else if (owedX<-MaxOwedPx) owedX=-MaxOwedPx;
   if (owedY>MaxOwedPx) owedY=MaxOwedPx;
@@ -79,6 +153,46 @@ class HeadMouseMotion {
   dx=dy=0;
   if (packet==null||packet.Length!=48) { Reset(); return false; }
   return Update(BitConverter.ToDouble(packet,24),BitConverter.ToDouble(packet,32),BitConverter.ToDouble(packet,40),nowMs,wpods,out dx,out dy);
+ }
+
+ double PixelsRight(double right) {
+  if (!hasRange) return PixelsPerDeg;
+  double span=rangeMaxRight-rangeMinRight, denom=span*(1+2*PaddingFrac);
+  double width=screenW>0?screenW:DefaultScreenW;
+  return width/denom*Gain(Norm(Wrap180(right),rangeMinRight,rangeMaxRight));
+ }
+
+ double PixelsPitch(double pitch) {
+  if (!hasRange) return PixelsPerDeg;
+  double span=rangeMaxPitch-rangeMinPitch, denom=span*(1+2*PaddingFrac);
+  double height=screenH>0?screenH:DefaultScreenH;
+  return height/denom*Gain(Norm(pitch,rangeMinPitch,rangeMaxPitch));
+ }
+
+ static double Norm(double v, double min, double max) {
+  double span=max-min, pad=PaddingFrac*span;
+  double n=(v-(min-pad))/(span+2*pad);
+  if (n<0) return 0;
+  if (n>1) return 1;
+  return n;
+ }
+
+ static double Gain(double n) {
+  double t=2*n-1;
+  return 1+EdgeBoost*t*t;
+ }
+
+ void Track(double right, double pitch) {
+  if (calSamples==0) {
+   calMinRight=calMaxRight=right;
+   calMinPitch=calMaxPitch=pitch;
+  } else {
+   if (right<calMinRight) calMinRight=right;
+   else if (right>calMaxRight) calMaxRight=right;
+   if (pitch<calMinPitch) calMinPitch=pitch;
+   else if (pitch>calMaxPitch) calMaxPitch=pitch;
+  }
+  calSamples++;
  }
 
  void Calibrate(double right, double up, long nowMs) {

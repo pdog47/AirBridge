@@ -248,7 +248,7 @@ partial class Macros:Form {
  lock(headMouseLock){
   if(headMouse==null)headMouse=new HeadMouseController();
   headMouse.Reset();headMouseWpods=bridge!=null&&wpods.Checked;headMouseOn=true;}
- NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and nod to click. Ctrl+Alt+H stops Head Mouse.");
+ NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
  // When Head Mouse is already off this is a no-op, so gesture motion and the hold stay.
@@ -259,6 +259,20 @@ partial class Macros:Form {
  headMouseOn=false;
  try{lock(headMouseLock){if(headMouse!=null)headMouse.Reset();}}catch{}
  try{gate.Release();}catch{}}
+ // Calibration. Begin opens a capture window while steering keeps working
+ // unchanged; End closes it and returns whether the capture was wide enough.
+ // Has/Get/Set carry the stored head range across runs; the app persists it.
+ public bool BeginHeadMouseCalibration(){
+ lock(headMouseLock){if(!headMouseOn||headMouse==null)return false;headMouse.BeginCalibration();return true;}}
+ public bool EndHeadMouseCalibration(){
+ lock(headMouseLock){if(headMouse==null)return false;return headMouse.EndCalibration();}}
+ public bool HasHeadMouseCalibration{
+ get{lock(headMouseLock){return headMouse!=null&&headMouse.HasCalibration;}}}
+ public bool GetHeadMouseCalibration(out double rightMin,out double rightMax,out double pitchMin,out double pitchMax){
+ rightMin=rightMax=pitchMin=pitchMax=0;
+ lock(headMouseLock){if(headMouse==null)return false;return headMouse.GetCalibration(out rightMin,out rightMax,out pitchMin,out pitchMax);}}
+ public void SetHeadMouseCalibration(double rightMin,double rightMax,double pitchMin,double pitchMax){
+ lock(headMouseLock){if(headMouse!=null)headMouse.SetCalibration(rightMin,rightMax,pitchMin,pitchMax);}}
  bool CanStartHeadMouse(out string why){
  why=null;
  if(IsDisposed){why="Head Mouse is unavailable.";return false;}
@@ -336,7 +350,7 @@ partial class Macros:Form {
   long stamp=time.ElapsedMilliseconds;received=stamp;
   motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
   live.Text=(headMouseOn?"Head Mouse   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
-  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Hold Space and nod to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
+  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
 #if AIRBRIDGE_TEST
   appliedCount++;appliedPacket=raw;
 #endif

@@ -70,31 +70,40 @@ public sealed class WindowsCursorSink : ICursorSink {
  }
 }
 
-// Connects HeadMouseMotion and HeadMouseNod to the pointer.
+// Connects HeadMouseMotion and HeadMouseTilt to the pointer.
 //
 // Pitch sign matches those two helpers: on live WPods hardware pitch rises when
-// the chin lifts, so a chin-down nod is a negative pitch change. Do not negate it.
+// the chin lifts, and a right head tilt moves the pointer-right axis up. Do not
+// negate either.
 //
 // Space is a clutch, polled with GetAsyncKeyState(VK_SPACE). It is not a hotkey,
 // so the key still reaches the focused app.
-//  Space up:   head motion steers. The nod stays disarmed, so a chin-down cannot click.
-//  Space down:  motion resets, the pointer holds (a rapid chin-down already on
-//               screen is undone back to the pre-nod point), and the nod arms.
-//  Space held:  the pointer stays on that target. A completed nod sends one left
-//               click there. Further nods can click again after the nod cooldown.
-//  Space up:    the nod is disarmed (an open nod is cancelled, so it cannot click
-//               on the way out) and motion rebases. That sample does not move the
-//               pointer. The next pose steers from there.
+//  Space up:   head motion steers. The tilt stays disarmed, so a right tilt cannot click.
+//  Space down:  motion resets, the pointer holds (a rapid right swing already on
+//               screen is undone back to the pre-tilt point when it is still
+//               rising), and the tilt detector arms.
+//  Space held:  the pointer stays on that target. A completed right tilt sends
+//               one left click there. Further tilts can click again after the
+//               tilt cooldown.
+//  Space up:    the tilt is disarmed (an open tilt is cancelled, so it cannot
+//               click on the way out) and motion rebases. That sample does not
+//               move the pointer. The next pose steers from there.
 //
 // If the real pointer is somewhere other than where the controller last put it,
 // something else moved it. That sample cancels any pending click, holds the new
-// point instead of pulling back, and the nod starts clean so the interrupted
-// dip cannot click.
+// point instead of pulling back, and the tilt starts clean so the interrupted
+// swing cannot click.
 //
 // Invalid packets, stale gaps, rewinds and a WPods flag change reset both helpers.
 // The next finite sample is neutral. Duplicate timestamps do nothing at all.
 // Reset() clears every pending edge, target, history entry and suppression, leaves
-// the nod disarmed until Space is held again, and leaves the next sample neutral.
+// the tilt disarmed until Space is held again, and leaves the next sample neutral.
+//
+// Calibration passthroughs. SetScreenSpan forwards the virtual-screen size to
+// HeadMouseMotion (the constructor also forwards the sink's bounds once).
+// BeginCalibration / EndCalibration run a capture; the app shows the result.
+// GetCalibration / SetCalibration persist and restore the stored head range.
+// All of them delegate to HeadMouseMotion; see that class for the rules.
 public sealed class HeadMouseController {
  const int HistoryCapacity=128;
  const long PreTriggerMaxMs=250;
@@ -107,7 +116,7 @@ public sealed class HeadMouseController {
  }
 
  readonly HeadMouseMotion motion=new HeadMouseMotion();
- readonly HeadMouseNod nod=new HeadMouseNod();
+ readonly HeadMouseTilt tilt=new HeadMouseTilt();
  readonly ICursorSink sink;
  readonly List<Spot> history=new List<Spot>();
 
@@ -137,12 +146,16 @@ public sealed class HeadMouseController {
  public HeadMouseController(ICursorSink sink) {
   if (sink==null) throw new ArgumentNullException("sink");
   this.sink=sink;
-  if (nod.Armed) nod.Disarm();
+  if (tilt.Armed) tilt.Disarm();
+  CursorBounds b;
+  try { b=sink.Bounds; }
+  catch { b=new CursorBounds(0,0,0,0); }
+  if (b.Width>0&&b.Height>0) motion.SetScreenSpan(b.Width,b.Height);
  }
 
  public void Reset() {
-  nod.Reset();
-  if (nod.Armed) nod.Disarm();
+  tilt.Reset();
+  if (tilt.Armed) tilt.Disarm();
   motion.Reset();
   ClearPending();
   history.Clear();
@@ -158,6 +171,22 @@ public sealed class HeadMouseController {
   clutch=false;
  }
 
+ public void SetScreenSpan(int widthPx, int heightPx) { motion.SetScreenSpan(widthPx,heightPx); }
+
+ public void BeginCalibration() { motion.BeginCalibration(); }
+
+ public bool EndCalibration() { return motion.EndCalibration(); }
+
+ public bool HasCalibration { get { return motion.HasCalibration; } }
+
+ public bool GetCalibration(out double rightMin, out double rightMax, out double pitchMin, out double pitchMax) {
+  return motion.GetCalibration(out rightMin,out rightMax,out pitchMin,out pitchMax);
+ }
+
+ public void SetCalibration(double rightMin, double rightMax, double pitchMin, double pitchMax) {
+  motion.SetCalibration(rightMin,rightMax,pitchMin,pitchMax);
+ }
+
  public void PushPacket(byte[] packet, long nowMs, bool wpods) {
   bool space=QuerySpace();
   double pitch, right;
@@ -171,10 +200,10 @@ public sealed class HeadMouseController {
    return;
   }
 
-  bool gap=hasStamp&&(nowMs<lastStamp||nowMs-lastStamp>HeadMouseNod.StaleMs||wpods!=lastWpods);
+  bool gap=hasStamp&&(nowMs<lastStamp||nowMs-lastStamp>HeadMouseTilt.StaleMs||wpods!=lastWpods);
   if (gap) {
-   nod.Reset();
-   if (nod.Armed) nod.Disarm();
+   tilt.Reset();
+   if (tilt.Armed) tilt.Disarm();
    motion.Reset();
    ClearPending();
    history.Clear();
@@ -198,12 +227,12 @@ public sealed class HeadMouseController {
    return;
   }
   if (space) {
-   if (!clutch) EngageClutch(packet,nowMs,wpods,curX,curY,!physical&&!gap);
+   if (!clutch) EngageClutch(packet,nowMs,wpods,pitch,right,curX,curY,!physical&&!gap);
    else HoldClutch(packet,nowMs,wpods,pitch,right,curX,curY);
    return;
   }
 
-  if (nod.Armed) nod.Disarm();
+  if (tilt.Armed) tilt.Disarm();
   Steer(packet,nowMs,wpods,pitch,right,curX,curY);
  }
 
@@ -215,11 +244,13 @@ public sealed class HeadMouseController {
   return (GetAsyncKeyState(VK_SPACE)&0x8000)!=0;
  }
 
- // Down edge. Reset motion, hold the pre-nod point, and arm a clean detector.
- void EngageClutch(byte[] packet, long nowMs, bool wpods, int curX, int curY, bool useHistory) {
+ // Down edge. Reset motion, hold the pre-tilt point, and arm a clean detector.
+ // A rapid right swing already on screen is undone only when it is still rising
+ // at this sample; a held aim stays where it is.
+ void EngageClutch(byte[] packet, long nowMs, bool wpods, double pitch, double right, int curX, int curY, bool useHistory) {
   motion.Reset();
   int tx=curX, ty=curY;
-  if (useHistory) FindPreTriggerTarget(nowMs,ref tx,ref ty);
+  if (useHistory&&RisingNow(right,nowMs)) FindPreTriggerTarget(nowMs,ref tx,ref ty);
   Clamp(ref tx,ref ty);
   if (tx!=curX||ty!=curY) {
    if (SafeMove(tx,ty)) { curX=tx; curY=ty; }
@@ -228,14 +259,14 @@ public sealed class HeadMouseController {
   targetX=tx; targetY=ty; frozen=true; clutch=true;
   history.Clear();
   suppressed=false; suppressReturn=false;
-  if (nod.Armed) nod.Disarm();
-  nod.Arm();
-  nod.PushPacket(packet,nowMs,wpods);
+  if (tilt.Armed) tilt.Disarm();
+  tilt.Arm();
+  tilt.PushPacket(packet,nowMs,wpods);
   expectedX=tx; expectedY=ty; hasExpected=true;
   Stamp(nowMs,wpods);
  }
 
- // Space still down. Keep the held point and allow one click per completed nod.
+ // Space still down. Keep the held point and allow one click per completed tilt.
  void HoldClutch(byte[] packet, long nowMs, bool wpods, double pitch, double right, int curX, int curY) {
   MaybeArm(pitch,right,nowMs);
   if (!frozen) { targetX=curX; targetY=curY; frozen=true; }
@@ -248,15 +279,15 @@ public sealed class HeadMouseController {
    Stamp(nowMs,wpods);
    return;
   }
-  int code=nod.PushPacket(packet,nowMs,wpods);
-  if (code==HeadMouseNod.LeftClick) PerformClick();
+  int code=tilt.PushPacket(packet,nowMs,wpods);
+  if (code==HeadMouseTilt.LeftClick) PerformClick();
   expectedX=targetX; expectedY=targetY; hasExpected=true;
   Stamp(nowMs,wpods);
  }
 
- // Up edge. Cancel the nod and make this pose the new neutral, with no jump.
+ // Up edge. Cancel the tilt and make this pose the new neutral, with no jump.
  void ReleaseClutch(byte[] packet, long nowMs, bool wpods, int curX, int curY) {
-  if (nod.Armed) nod.Disarm();
+  if (tilt.Armed) tilt.Disarm();
   motion.Reset();
   ClearPending();
   history.Clear();
@@ -283,8 +314,8 @@ public sealed class HeadMouseController {
  }
 
  void FailPacket() {
-  nod.Reset();
-  if (nod.Armed) nod.Disarm();
+  tilt.Reset();
+  if (tilt.Armed) tilt.Disarm();
   motion.Reset();
   ClearPending();
   history.Clear();
@@ -306,24 +337,24 @@ public sealed class HeadMouseController {
 
  void Suppress(long nowMs, bool useAnchor) {
   if (useAnchor) {
-   suppressPitch=nod.AnchorPitchDeg;
-   suppressRight=nod.AnchorRightDeg;
+   suppressPitch=tilt.AnchorPitchDeg;
+   suppressRight=tilt.AnchorRightDeg;
   }
   suppressReturn=useAnchor;
-  suppressUntilMs=nowMs>long.MaxValue-HeadMouseNod.CooldownMs?long.MaxValue:nowMs+HeadMouseNod.CooldownMs;
+  suppressUntilMs=nowMs>long.MaxValue-HeadMouseTilt.CooldownMs?long.MaxValue:nowMs+HeadMouseTilt.CooldownMs;
   suppressed=true;
-  if (nod.Armed) nod.Disarm();
+  if (tilt.Armed) tilt.Disarm();
  }
 
  void MaybeArm(double pitch, double right, long nowMs) {
-  if (nod.Armed) { suppressed=false; suppressReturn=false; return; }
-  if (!suppressed) { nod.Arm(); return; }
+  if (tilt.Armed) { suppressed=false; suppressReturn=false; return; }
+  if (!suppressed) { tilt.Arm(); return; }
   bool timeUp=nowMs>=suppressUntilMs;
   bool returned=suppressReturn
-   &&Math.Abs(pitch-suppressPitch)<=HeadMouseNod.ReturnDeg
-   &&Math.Abs(Wrap180(right-suppressRight))<=HeadMouseNod.ReturnDeg;
+   &&Math.Abs(pitch-suppressPitch)<=HeadMouseTilt.ReturnDeg
+   &&Math.Abs(Wrap180(right-suppressRight))<=HeadMouseTilt.ReturnDeg;
   if (timeUp||returned) {
-   nod.Arm();
+   tilt.Arm();
    suppressed=false;
    suppressReturn=false;
   }
@@ -345,10 +376,19 @@ public sealed class HeadMouseController {
   if (history.Count>HistoryCapacity) history.RemoveAt(0);
  }
 
- // Walk back over the rapid chin-down that is already on screen and take the
- // pointer position just before it. Chin-down is a negative pitch rate, faster
- // than SlewDegPerSec. A rise, a slow aim, and motion older than PreTriggerMaxMs
- // stay where they are.
+ // True when the right axis is still rising faster than an aim at this sample.
+ bool RisingNow(double right, long nowMs) {
+  if (history.Count==0) return false;
+  Spot last=history[history.Count-1];
+  long dt=nowMs-last.Ms;
+  if (dt<=0||dt>HeadMouseTilt.StaleMs) return false;
+  return Wrap180(right-last.Right)*1000.0/dt>HeadMouseTilt.SlewDegPerSec;
+ }
+
+ // Walk back over the rapid right-axis rise that is already on screen and take
+ // the pointer position just before it. A right tilt is a fast rise on the
+ // pointer-right axis, faster than SlewDegPerSec. A fall, a slow aim, and motion
+ // older than PreTriggerMaxMs stay where they are.
  void FindPreTriggerTarget(long nowMs, ref int x, ref int y) {
   if (history.Count==0) return;
   int i=history.Count-1;
@@ -357,8 +397,8 @@ public sealed class HeadMouseController {
    if (nowMs-prev.Ms>PreTriggerMaxMs) break;
    long dt=cur.Ms-prev.Ms;
    if (dt<=0) break;
-   double rate=(cur.Pitch-prev.Pitch)*1000.0/dt;
-   if (rate>=-HeadMouseNod.SlewDegPerSec) break;
+   double rate=Wrap180(cur.Right-prev.Right)*1000.0/dt;
+   if (rate<=HeadMouseTilt.SlewDegPerSec) break;
    i--;
   }
   x=history[i].X; y=history[i].Y;
