@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.7
+
+The camera tracker's left and right were mirrored on the test webcam: OpenTrack's face tracker reports a right turn as positive yaw, opposite to the AirPods convention, so looking left moved the pointer right. Camera tracker (yaw) now flips that, and the pointer follows your nose. If another camera tracker ever comes out inverted, invert yaw in OpenTrack's Mapping window instead.
+
 ## Release 0.11.6
 
 Head Mouse gets a Gaze range control in Gestures & macros: the percent of your calibrated sweep that maps onto the screen. At 100% the full captured range reaches edge to edge; lower it (say 50-60%) and half the neck travel crosses the whole screen, so the pointer keeps up with natural eye-head movement instead of craning. The setting is saved with your preferences. Recalibrating by looking only at the screen corners, not your full neck sweep, tightens the range the same way.

@@ -4,8 +4,10 @@ using System;
 // Inputs are raw tracker degrees (packet offsets 24, 32, 40): yaw, pitch, roll.
 // WPods left is yaw+roll, other sources -roll; positive is left. Right is -left.
 // Camera trackers keep roll near zero and use yaw for left/right; the app
-// copies negated yaw into the roll slot before decoding, so roll-mode decode
-// (left = -roll = yaw) makes camera yaw steer left/right unchanged.
+// copies yaw into the roll slot before decoding, so roll-mode decode
+// (left = -roll = -yaw, right = yaw) makes camera yaw steer left/right.
+// OpenTrack's webcam reports right turns as positive yaw; a tracker with the
+// opposite convention is flipped in OpenTrack's Mapping window instead.
 // On live WPods hardware pitch rises when the chin lifts (positive is up), so
 // pointer up (-dy) follows rising pitch and pointer down (+dy) follows a drop.
 // Output is whole pixels: +dx right, +dy down (Windows relative mouse input).

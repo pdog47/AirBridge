@@ -1,4 +1,4 @@
-﻿# AirBridge 0.11.6 for Windows 11 x64
+﻿# AirBridge 0.11.7 for Windows 11 x64
 
 ## Head Mouse
 
@@ -16,7 +16,7 @@ While Head Mouse is on, the tilt, double nod, shake, nod down and nod up shortcu
 
 Head Mouse turns itself off if tracker samples pause for more than half a second, tracking is lost or turned off, the tracker type changes, or a simulated or desk test starts. Nothing resumes it on its own; turn it on again from the tray menu.
 
-There is no case tap. The camera is optional and off by default: check Camera tracker (yaw) in Gestures & macros and Head Mouse steers left and right from an external OpenTrack sender's yaw (for example the OpenTrack webcam/neuralnet tracker) instead of the bundled tracker's roll. Gestures and Head Dial keep the raw stream. This is the quick way to compare how much of the tracking delay comes from the AirPods chain: run the same calibrated range against the webcam sender and against the bundled tracker. Steering glides within about 20 ms and can cross the screen at 3500 pixels per second, so the pointer keeps up with a quick look.
+There is no case tap. The camera is optional and off by default: check Camera tracker (yaw) in Gestures & macros and Head Mouse steers left and right from an external OpenTrack sender's yaw (for example the OpenTrack webcam/neuralnet tracker) instead of the bundled tracker's roll. OpenTrack's face tracker reports a right turn as positive yaw, opposite to the AirPods convention, and AirBridge flips that so the pointer follows your nose; if another camera tracker comes out inverted, invert yaw in OpenTrack's Mapping window. Gestures and Head Dial keep the raw stream. This is the quick way to compare how much of the tracking delay comes from the AirPods chain: run the same calibrated range against the webcam sender and against the bundled tracker. Steering glides within about 20 ms and can cross the screen at 3500 pixels per second, so the pointer keeps up with a quick look.
 
 Live AirPods tracking and left and right steering have been tried on hardware. The Space hold, the right tilt click, the calibration range and the gaze steering are covered by simulated checks only. Check that the pointer follows your gaze edge to edge, calibrate once, then hold Space and try one deliberate right tilt before relying on it.
 
@@ -67,7 +67,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.11.6 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.11.7 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

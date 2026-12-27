@@ -327,13 +327,16 @@ partial class Macros:Form {
  lock(headMouseLock){if(headMouseOn&&headMouse!=null)headMouse.PushPacket(packet,stamp,headMouseWpods);}
  return true;}
  // Camera pose streams use yaw for left/right and keep roll near zero. The
- // roll-mode decode reads roll only, so copy negated yaw into the roll slot:
- // camera yaw is positive to the left and right is -left, so roll = -yaw.
+ // roll-mode decode reads roll only, so copy yaw into the roll slot with the
+ // sign a face tracker reports for a right turn: OpenTrack's webcam yaw is
+ // positive to the right (mirrored from the WPods convention), so roll = yaw
+ // makes right = -left = yaw and the pointer follows the nose. If another
+ // camera tracker comes out inverted, flip yaw in OpenTrack's Mapping window.
  static byte[] CameraPose(byte[] packet){
   double yaw=BitConverter.ToDouble(packet,24);
   var cam=new byte[48];
   Buffer.BlockCopy(packet,0,cam,0,48);
-  Buffer.BlockCopy(BitConverter.GetBytes(-yaw),0,cam,40,8);
+  Buffer.BlockCopy(BitConverter.GetBytes(yaw),0,cam,40,8);
   return cam;
  }
  public void ShowDialNote(string text){
