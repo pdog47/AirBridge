@@ -1,22 +1,12 @@
 using System;
 
-// Head mouse. Turns tracker angles into relative Windows pointer motion in pixels.
+// Head mouse. Turns tracker angles into Windows pointer motion in pixels.
 // Inputs are raw tracker degrees (packet offsets 24, 32, 40): yaw, pitch, roll.
 // WPods left is yaw+roll, other sources -roll; positive is left. Right is -left.
 // On live WPods hardware pitch rises when the chin lifts (positive is up), so
 // pointer up (-dy) follows rising pitch and pointer down (+dy) follows a drop.
 // Output is whole pixels: +dx right, +dy down (Windows relative mouse input).
-// The first finite sample after Reset is neutral and emits nothing. Offsets from
-// the last accepted pose inside DeadZoneDeg are held for jitter suppression; once
-// an axis passes it, the whole offset is owed to the pointer. Yaw wraps at +-180
-// deg; pitch does not wrap. Owed pixels are paid out with a first-order lag
-// (SmoothMs) at a pixel speed capped at MaxPixelsPerSec. When the cap clips a
-// fast look, the unpaid pixels stay owed (clamped to MaxOwedPx per axis) so the
-// pointer catches up after the head stops. Fractional pixels carry over.
-// Non-finite samples, angles over 360 deg, a gap over StaleMs, or time moving
-// backward call Reset; the sample that showed a gap or rewind becomes the new
-// neutral. Duplicate timestamps emit nothing and change nothing. Update returns
-// true when dx or dy is non-zero. No OS calls.
+// No OS calls.
 //
 // Calibration. BeginCalibration() opens a capture window: every valid sample's
 // wrapped right axis and raw pitch feed running min/max while steering keeps
@@ -24,21 +14,42 @@ using System;
 // has enough travel (MinCalSamples samples, spans of at least MinRightSpanDeg
 // and MinPitchSpanDeg), stores that range as the calibrated head frame. A
 // failed capture changes nothing: any previously stored range stays.
-// With a stored range, steering is calibrated: the per-axis base rate is
-// PixelsPerDegX = screenWidth / (rightSpan + 2*pad) and the same for pitch with
-// the screen height, where pad = PaddingFrac * span. The screen span comes from
-// SetScreenSpan; until set, DefaultScreenW x DefaultScreenH stands in. The
-// current head position inside the range then boosts the rate near the edges:
-//   gain(n) = 1 + EdgeBoost * (2*n - 1)^2,  n = norm(angle) clamped to [0,1].
-// So the center of the range steers at the base rate and both edges steer at
-// 1 + EdgeBoost times it, which makes full-screen travel reachable. The gain is
-// applied when offset pixels accrue, using the current wrapped right axis (or
-// raw pitch). Dead zone, lag, speed cap and owed clamps are unchanged. Angles
-// beyond the stored range clamp to the edge gain. SetCalibration restores a
-// persisted range (values validated: finite, each span within [5, 360] deg);
-// GetCalibration copies it back. Reset and every internal reset keep the stored
-// range, the screen span and the capture window; only BeginCalibration starts a
-// fresh capture and only a successful EndCalibration replaces the range.
+//
+// With a stored range and a screen span, steering is absolute: the calibrated
+// head frame maps onto the screen, so looking at a screen position puts the
+// pointer there. norm(angle) is the position inside the range clamped to [0,1];
+// the target is screenLeft + norm * (screenWidth - 1), and the same for pitch
+// against the height (rising pitch = up). The pointer chases the target with a
+// first-order lag (PosSmoothMs) so it glides instead of jumping, capped at
+// AbsoluteMaxPxPerSec so a fresh enable cannot fling it across the screen, and
+// the target holds while it moves less than PosDeadZonePx, which keeps resting
+// jitter off the pointer. The lag is on position, not movement, so when the
+// head stops the pointer stops: there is no tail and no flying. Seed(x,y) pins
+// the lag to the pointer's current spot (the controller calls it on every
+// sample; it only applies while unseeded), and the first sample after seeding
+// is neutral, so enabling, releasing the Space clutch and stale gaps never
+// jump the pointer. Rebase(x,y) re-pins mid-stream, used when something else
+// moved the pointer physically. Angles beyond the stored range clamp to the
+// screen edge. SetCalibration restores a persisted range (values validated:
+// finite, each span within [5, 360] deg); GetCalibration copies it back.
+//
+// Without a stored range, or without a screen span, steering is relative:
+// the first finite sample after Reset is neutral and emits nothing. Offsets
+// from the last accepted pose inside DeadZoneDeg are held for jitter
+// suppression; once an axis passes it, the whole offset is owed to the
+// pointer. Yaw wraps at +-180 deg; pitch does not wrap. Owed pixels are paid
+// out with a first-order lag (SmoothMs) at a pixel speed capped at
+// MaxPixelsPerSec. When the cap clips a fast look, the unpaid pixels stay
+// owed (clamped to MaxOwedPx per axis) so the pointer catches up after the
+// head stops. Fractional pixels carry over.
+//
+// Non-finite samples, angles over 360 deg, a gap over StaleMs, or time moving
+// backward call Reset; the sample that showed a gap or rewind becomes the new
+// neutral. Duplicate timestamps emit nothing and change nothing. Update returns
+// true when dx or dy is non-zero. Reset and every internal reset keep the
+// stored range, the screen span and the capture window; only BeginCalibration
+// starts a fresh capture and only a successful EndCalibration replaces the
+// range.
 //
 // Observe feeds the capture window without steering. It exists so the app can
 // calibrate before Head Mouse is on: while the mode is off, samples are observed
@@ -47,10 +58,9 @@ using System;
 class HeadMouseMotion {
  public const double DeadZoneDeg=0.5, PixelsPerDeg=10, SmoothMs=45, MaxPixelsPerSec=900, MaxOwedPx=1800;
  public const long StaleMs=500;
- public const double EdgeBoost=1.0, PaddingFrac=0.05;
+ public const double PosSmoothMs=70, PosDeadZonePx=6, AbsoluteMaxPxPerSec=1200;
  public const int MinCalSamples=40;
  public const double MinRightSpanDeg=10, MinPitchSpanDeg=8;
- public const int DefaultScreenW=1920, DefaultScreenH=1080;
 
  double anchorRight, anchorUp, owedX, owedY, carryX, carryY;
  long lastMs;
@@ -59,7 +69,10 @@ class HeadMouseMotion {
  double calMinRight, calMaxRight, calMinPitch, calMaxPitch;
  double rangeMinRight, rangeMaxRight, rangeMinPitch, rangeMaxPitch;
  long calSamples;
- int screenW, screenH;
+ int screenW, screenH, screenLeft, screenTop;
+ bool seeded, absNeutral;
+ double posX, posY, targetX, targetY;
+ int roundX, roundY;
 
  public bool HasCalibration { get { return hasRange; } }
 
@@ -67,6 +80,29 @@ class HeadMouseMotion {
   anchorRight=anchorUp=owedX=owedY=carryX=carryY=0;
   lastMs=0;
   calibrated=false;
+  seeded=false;
+  absNeutral=false;
+  posX=posY=targetX=targetY=0;
+  roundX=roundY=0;
+ }
+
+ // Absolute mode: pin the position lag to the pointer's current spot. Only
+ // applies while unseeded; relative mode ignores the position state entirely.
+ // The first Update after seeding is neutral so the pointer never jumps.
+ public void Seed(int x, int y) {
+  if (seeded) return;
+  posX=targetX=x; posY=targetY=y;
+  roundX=x; roundY=y;
+  seeded=true;
+  absNeutral=true;
+ }
+
+ // Absolute mode: re-pin mid-stream after something else moved the pointer.
+ public void Rebase(int x, int y) {
+  posX=targetX=x; posY=targetY=y;
+  roundX=x; roundY=y;
+  seeded=true;
+  absNeutral=true;
  }
 
  public void BeginCalibration() {
@@ -103,8 +139,11 @@ class HeadMouseMotion {
   hasRange=true;
  }
 
- public void SetScreenSpan(int widthPx, int heightPx) {
+ public void SetScreenSpan(int widthPx, int heightPx) { SetScreenSpan(0,0,widthPx,heightPx); }
+
+ public void SetScreenSpan(int left, int top, int widthPx, int heightPx) {
   if (widthPx<=0||heightPx<=0) return;
+  screenLeft=left; screenTop=top;
   screenW=widthPx; screenH=heightPx;
  }
 
@@ -116,6 +155,8 @@ class HeadMouseMotion {
   double right=-left, up=pitchDeg;
 
   if (capturing) Track(Wrap180(right), up);
+
+  if (hasRange&&screenW>0&&screenH>0) return AbsoluteUpdate(right,up,nowMs,out dx,out dy);
 
   if (!calibrated) {
    Calibrate(right, up, nowMs);
@@ -132,8 +173,8 @@ class HeadMouseMotion {
 
   double offRight=Wrap180(right-anchorRight);
   double offUp=up-anchorUp;
-  if (Math.Abs(offRight)>DeadZoneDeg) { anchorRight+=offRight; owedX+=offRight*PixelsRight(right); }
-  if (Math.Abs(offUp)>DeadZoneDeg) { anchorUp+=offUp; owedY-=offUp*PixelsPitch(up); }
+  if (Math.Abs(offRight)>DeadZoneDeg) { anchorRight+=offRight; owedX+=offRight*PixelsPerDeg; }
+  if (Math.Abs(offUp)>DeadZoneDeg) { anchorUp+=offUp; owedY-=offUp*PixelsPerDeg; }
   if (owedX>MaxOwedPx) owedX=MaxOwedPx;
   else if (owedX<-MaxOwedPx) owedX=-MaxOwedPx;
   if (owedY>MaxOwedPx) owedY=MaxOwedPx;
@@ -173,32 +214,50 @@ class HeadMouseMotion {
   Track(Wrap180(-left),pitch);
  }
 
- double PixelsRight(double right) {
-  if (!hasRange) return PixelsPerDeg;
-  double span=rangeMaxRight-rangeMinRight, denom=span*(1+2*PaddingFrac);
-  double width=screenW>0?screenW:DefaultScreenW;
-  return width/denom*Gain(Norm(Wrap180(right),rangeMinRight,rangeMaxRight));
- }
+ // Absolute mode. The calibrated frame maps onto the screen: where the head
+ // points inside the range is where the pointer targets. A pixel dead zone
+ // holds the target against resting jitter, a first-order lag glides the
+ // pointer toward it (no tail, no momentum), and a per-sample cap keeps a
+ // distant target from flinging the pointer.
+ bool AbsoluteUpdate(double right, double up, long nowMs, out int dx, out int dy) {
+  dx=dy=0;
+  if (!seeded) return false;
+  if (absNeutral) { absNeutral=false; lastMs=nowMs; return false; }
+  if (nowMs<lastMs||nowMs-lastMs>StaleMs) { Reset(); return false; }
+  if (nowMs==lastMs) return false;
+  long elapsed=nowMs-lastMs;
+  lastMs=nowMs;
 
- double PixelsPitch(double pitch) {
-  if (!hasRange) return PixelsPerDeg;
-  double span=rangeMaxPitch-rangeMinPitch, denom=span*(1+2*PaddingFrac);
-  double height=screenH>0?screenH:DefaultScreenH;
-  return height/denom*Gain(Norm(pitch,rangeMinPitch,rangeMaxPitch));
+  double tx=screenLeft+Norm(Wrap180(right),rangeMinRight,rangeMaxRight)*(screenW-1);
+  // Chin up (rising pitch) is pointer up, so the pitch norm is inverted.
+  double ty=screenTop+(1.0-Norm(up,rangeMinPitch,rangeMaxPitch))*(screenH-1);
+  // The dead zone holds the target against resting jitter; the lag below keeps
+  // gliding toward the held target every sample, so the pointer always reaches
+  // it and then rests (steps shrink to zero, which is the anti-tail property).
+  if (Math.Abs(tx-targetX)>PosDeadZonePx||Math.Abs(ty-targetY)>PosDeadZonePx) {
+   targetX=tx; targetY=ty;
+  }
+
+  double alpha=1.0-Math.Exp(-elapsed/PosSmoothMs);
+  double stepX=(targetX-posX)*alpha, stepY=(targetY-posY)*alpha;
+  double cap=AbsoluteMaxPxPerSec*elapsed/1000.0;
+  if (stepX>cap) stepX=cap; else if (stepX<-cap) stepX=-cap;
+  if (stepY>cap) stepY=cap; else if (stepY<-cap) stepY=-cap;
+  posX+=stepX; posY+=stepY;
+  int nx=Round(posX), ny=Round(posY);
+  dx=nx-roundX; dy=ny-roundY;
+  roundX=nx; roundY=ny;
+  return dx!=0||dy!=0;
  }
 
  static double Norm(double v, double min, double max) {
-  double span=max-min, pad=PaddingFrac*span;
-  double n=(v-(min-pad))/(span+2*pad);
+  double n=(v-min)/(max-min);
   if (n<0) return 0;
   if (n>1) return 1;
   return n;
  }
 
- static double Gain(double n) {
-  double t=2*n-1;
-  return 1+EdgeBoost*t*t;
- }
+ static int Round(double v) { return v>=0?(int)Math.Floor(v+0.5):-(int)Math.Floor(-v+0.5); }
 
  void Track(double right, double pitch) {
   if (calSamples==0) {

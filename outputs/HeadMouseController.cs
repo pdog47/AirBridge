@@ -104,6 +104,12 @@ public sealed class WindowsCursorSink : ICursorSink {
 // BeginCalibration / EndCalibration run a capture; the app shows the result.
 // GetCalibration / SetCalibration persist and restore the stored head range.
 // All of them delegate to HeadMouseMotion; see that class for the rules.
+//
+// With a stored range and a screen span the motion is absolute: the pointer
+// glides toward where the head points inside the calibrated frame (see
+// HeadMouseMotion.AbsoluteUpdate), the Space clutch freezes it the same way,
+// and an external physical move re-pins the lag so the pointer is not pulled
+// back. Uncalibrated, the motion is relative as described above.
 public sealed class HeadMouseController {
  const int HistoryCapacity=128;
  const long PreTriggerMaxMs=250;
@@ -150,7 +156,7 @@ public sealed class HeadMouseController {
   CursorBounds b;
   try { b=sink.Bounds; }
   catch { b=new CursorBounds(0,0,0,0); }
-  if (b.Width>0&&b.Height>0) motion.SetScreenSpan(b.Width,b.Height);
+  if (b.Width>0&&b.Height>0) motion.SetScreenSpan(b.Left,b.Top,b.Width,b.Height);
  }
 
  public void Reset() {
@@ -224,6 +230,7 @@ public sealed class HeadMouseController {
    history.Clear();
    expectedX=curX; expectedY=curY; hasExpected=true;
    clutch=false;
+   motion.Rebase(curX,curY);
   }
 
   if (!space&&clutch) {
@@ -296,6 +303,7 @@ public sealed class HeadMouseController {
   ClearPending();
   history.Clear();
   clutch=false;
+  motion.Seed(curX,curY);
   int dx, dy;
   motion.PushPacket(packet,nowMs,wpods,out dx,out dy);
   expectedX=curX; expectedY=curY; hasExpected=true;
@@ -305,6 +313,7 @@ public sealed class HeadMouseController {
  void Steer(byte[] packet, long nowMs, bool wpods, double pitch, double right, int curX, int curY) {
   ClearPending();
   clutch=false;
+  motion.Seed(curX,curY);
   int dx, dy;
   motion.PushPacket(packet,nowMs,wpods,out dx,out dy);
   if (dx!=0||dy!=0) {

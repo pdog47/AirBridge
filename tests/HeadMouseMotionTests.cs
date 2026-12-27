@@ -583,68 +583,149 @@ class HeadMouseMotionTests {
   EqDouble(pMin, -20, "inverted pitch range ignored");
  }
 
- // Calibrated range -30..30 right, -20..20 pitch; screen 660x440 makes both
- // base rates exactly 10 px/deg. Edge boost is 1.0, so edges run at 2x.
+ // Calibrated range -30..30 right, -20..20 pitch; screen 660x440. With a range
+ // and a screen the steering is absolute: the pointer glides to the mapped
+ // gaze position, stops there, and holds through small gaze shifts.
  static void CalibratedSteering() {
   int dx, dy;
+
+  // Seed pins the lag at the pointer; the first sample after seeding is
+  // neutral, then the pointer glides toward the gaze point.
   HeadMouseMotion m=Calib();
-  m.Update(0, 0, 0, 0, true, out dx, out dy);
-  int center=Sum(m, -1, 0, 0, 20, 200);
-  Check(center>=9&&center<=11, "center 1 degree is about 10 px");
-  Check(center>0, "center direction right");
+  m.Seed(100,100);
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
+  No(dx, dy, "first sample after seed neutral");
+  m.Update(0, 0, 0, 40, true, out dx, out dy);
+  Check(dx>0&&dy>0, "glide toward center gaze starts");
 
-  HeadMouseMotion e=Calib();
-  e.Update(0, 0, -28, 0, true, out dx, out dy);
-  int edge=Sum(e, 0, 0, -29, 20, 200);
-  Check(edge>=17&&edge<=19, "edge 1 degree is about 17.7 px");
-  Check(edge>center*1.7, "edge boost is clearly higher than center");
+  // Look far right and up: right 30 is norm 1 (tx 659) and pitch 20 is norm 1
+  // (ty 0). Over 200 samples the pointer reaches the corner.
+  m=Calib();
+  m.Seed(100,100);
+  long t=0;
+  int sumX=0, sumY=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 20, -30, t, true, out dx, out dy);
+   sumX+=dx; sumY+=dy;
+  }
+  Check(sumX>=545&&sumX<=570, "reaches the right edge: total dx "+sumX);
+  Check(sumY<=-90&&sumY>=-105, "reaches the top edge: total dy "+sumY);
 
-  HeadMouseMotion c=Calib();
-  c.Update(0, 0, -32, 0, true, out dx, out dy);
-  int beyond=Sum(c, 0, 0, -33, 20, 200);
-  Check(beyond>=19&&beyond<=21, "beyond the range clamps to the edge gain");
+  // No tail: once the pointer is on the gaze point, holding still emits
+  // nothing. This is the anti-flying property.
+  int tail=0;
+  for (int i=0; i<50; i++) {
+   t+=20;
+   if (m.Update(0, 20, -30, t, true, out dx, out dy)) tail+=Math.Abs(dx)+Math.Abs(dy);
+  }
+  Check(tail==0, "pointer rests once the gaze stops");
 
-  HeadMouseMotion s=Calib();
-  s.Update(0, 0, 0, 0, true, out dx, out dy);
-  s.Update(-5, 0, 0, 20, true, out dx, out dy);
-  Check(dx>0&&dy==0, "calibrated right sign");
-  s=Calib();
-  s.Update(0, 0, 0, 0, true, out dx, out dy);
-  s.Update(0, 5, 0, 20, true, out dx, out dy);
-  Check(dy<0&&dx==0, "calibrated up sign");
+  // Small gaze shifts under the dead zone do not move the pointer.
+  t+=20;
+  bool moved=m.Update(0, 20, -29.5, t, true, out dx, out dy);
+  Check(!moved, "half a degree of gaze stays inside the dead zone");
+  t+=20;
+  moved=m.Update(0, 20, -28.5, t, true, out dx, out dy);
+  Check(moved&&dx<0, "a degree and a half of gaze moves back from the edge");
 
-  HeadMouseMotion p=Calib();
-  p.Update(0, -16, 0, 0, true, out dx, out dy);
-  int pitchEdge=Sum(p, 0, -17, 0, 20, 200);
-  Check(pitchEdge>=15&&pitchEdge<=17, "pitch edge boost applies");
-  Check(pitchEdge>0, "pitch edge direction down");
+  // Signs: look left from center moves left, look down moves down, look up
+  // moves up.
+  m=Calib();
+  m.Seed(330,220);
+  t=0;
+  sumX=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 0, 30, t, true, out dx, out dy);
+   sumX+=dx;
+  }
+  Check(sumX<=-315&&sumX>=-345, "look left reaches the left edge: total dx "+sumX);
+  Check(dy==0, "level gaze keeps the row");
 
+  m=Calib();
+  m.Seed(330,220);
+  t=0;
+  int sumYd=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, -20, 0, t, true, out dx, out dy);
+   sumYd+=dy;
+  }
+  Check(sumYd>=210&&sumYd<=225, "look down reaches the bottom: total dy "+sumYd);
+
+  m=Calib();
+  m.Seed(330,220);
+  t=0;
+  int sumYu=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 20, 0, t, true, out dx, out dy);
+   sumYu+=dy;
+  }
+  Check(sumYu<=-200&&sumYu>=-225, "look up reaches the top: total dy "+sumYu);
+
+  // Angles beyond the stored range clamp to the screen edge, not past it.
+  m=Calib();
+  m.Seed(0,0);
+  t=0;
+  sumX=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 0, -40, t, true, out dx, out dy);
+   sumX+=dx;
+  }
+  Check(sumX>=645&&sumX<=670, "beyond the right range clamps at the edge: total dx "+sumX);
+
+  // A calibrated range with no usable screen span falls back to plain
+  // relative steering, byte for byte the same as an uncalibrated motion.
   HeadMouseMotion d=new HeadMouseMotion();
   d.SetCalibration(-30, 30, -20, 20);
   d.SetScreenSpan(0, 0);
   d.SetScreenSpan(-1, 1080);
-  d.Update(0, 0, 0, 0, true, out dx, out dy);
-  int fallback=Sum(d, -1, 0, 0, 20, 200);
-  Check(fallback>=28&&fallback<=31, "default screen span stands in");
+  HeadMouseMotion u=new HeadMouseMotion();
+  bool same=true;
+  for (int i=0; i<100; i++) {
+   int dx1, dy1, dx2, dy2;
+   bool a=d.Update(-1, 0, 0, 20+i*20, true, out dx1, out dy1);
+   bool b=u.Update(-1, 0, 0, 20+i*20, true, out dx2, out dy2);
+   if (a!=b||dx1!=dx2||dy1!=dy2) same=false;
+  }
+  Check(same, "invalid screen span falls back to plain relative steering");
  }
 
  static void CalibrationSurvives() {
   int dx, dy;
   HeadMouseMotion m=Calib();
   Check(m.HasCalibration, "calibrated before reset");
-  m.Update(0, 0, -5, 20, true, out dx, out dy);
+  m.Seed(330,220);
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
   m.Reset();
   Check(m.HasCalibration, "range survives reset");
+  m.Seed(330,220);
   m.Update(0, 0, 0, 5000, true, out dx, out dy);
   int after=Sum(m, -1, 0, 0, 5020, 200);
-  Check(after>=9&&after<=11, "calibrated steering after reset");
+  Check(after>=7&&after<=16, "absolute steering after reset glides to gaze: total "+after);
 
   m=Calib();
+  m.Seed(330,220);
   m.Update(0, 0, 0, 20, true, out dx, out dy);
   m.Update(0, 0, 0, 521, true, out dx, out dy);
   Check(m.HasCalibration, "range survives a stale gap");
+  m.Seed(330,220);
   int staleAfter=Sum(m, -1, 0, 0, 541, 200);
-  Check(staleAfter>=9&&staleAfter<=11, "calibrated steering after stale");
+  Check(staleAfter>=7&&staleAfter<=16, "absolute steering after stale glides to gaze: total "+staleAfter);
+
+  // A rewind in absolute mode also re-seeds cleanly.
+  m=Calib();
+  m.Seed(330,220);
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
+  m.Update(0, 0, 0, 40, true, out dx, out dy);
+  m.Update(0, 0, 0, 30, true, out dx, out dy);
+  Check(m.HasCalibration, "range survives a rewind");
+  m.Seed(330,220);
+  int rewindAfter=Sum(m, -1, 0, 0, 50, 200);
+  Check(rewindAfter>=7&&rewindAfter<=16, "absolute steering after rewind glides to gaze: total "+rewindAfter);
 
   m=Calib();
   m.BeginCalibration();

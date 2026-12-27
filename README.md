@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.4
+
+Calibrated steering is now absolute: your calibrated head range maps onto the screen, so where you look is where the pointer goes. It glides there and stops, with a pixel dead zone against resting jitter and no momentum, no tail, and no craning. Uncalibrated steering stays relative, like a trackpad. The Space clutch and the right tilt click are unchanged.
+
 ## Release 0.11.3
 
 Calibrate Head Mouse now works before the mode is on, the way it should have from the start. Leave Head Mouse off, choose Calibrate Head Mouse from the tray, look all around your screen for a few seconds (the pointer stays put), then turn Head Mouse on. The stored range rescales steering to the full screen with edge gain. Steering, calibration and the tilt click are otherwise unchanged from 0.11.2.
