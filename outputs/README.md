@@ -1,5 +1,21 @@
 ﻿# AirBridge 0.10.0 for Windows 11 x64
 
+## Head Mouse
+
+Head Mouse moves the Windows pointer with your head. A deliberate nod down and back up sends one left click. It is opt-in for each run: the tray menu has Head Mouse (off), the setting is not saved, and it starts off after every restart.
+
+Before turning it on, have a tracker sending OpenTrack data to 127.0.0.1 port 4242, the same stream Head Dial uses. In Gestures & macros, use Start tracker, or turn on Local head tracker and leave another sender running. Enable live macros can stay off. Head Mouse turns on Local head tracker by itself when needed. It will not start while port 4242 is closed, no tracker samples have arrived in the last half second, Head Dial is open, a simulated or desk test is running, or Ctrl+Alt+H is already in use.
+
+To enable, face forward, then right-click the tray icon and choose Head Mouse (off). It changes to Head Mouse (on), and the tray text adds Head Mouse on. The first sample after enabling is neutral, so moving your head from that resting pose steers the pointer. Left and right follow yaw plus roll with WPods, or roll only with another OpenTrack sender. Up and down follow pitch. To recenter while Head Mouse stays on, use Recenter in Gestures & macros, or turn Head Mouse off and on again while facing forward. Ctrl+Alt+H stops Head Mouse. It does not recenter while Head Mouse is on. When Head Mouse is already off, Ctrl+Alt+H does nothing and does not reset gestures or the hold. If another program owns Ctrl+Alt+H, Head Mouse stays off and AirBridge says so.
+
+While Head Mouse is on, the tilt, double nod, shake, nod down and nod up shortcuts are paused, so a movement is not also a gesture. Wear-sensor actions stay separate. Head Mouse and Head Dial do not run together. Turning on Head Mouse closes Head Dial, and Head Dial will not open while Head Mouse is on.
+
+Head Mouse turns itself off if tracker samples pause for more than half a second, tracking is lost or turned off, the tracker type changes, or a simulated or desk test starts. Nothing resumes it on its own; turn it on again from the tray menu.
+
+There is no case tap and no camera. AirBridge cannot detect a tap on the charging case and does not use the camera; pointer motion and the nod click come only from the tracker stream.
+
+None of this has been checked live on AirPods yet. Pointer speed, direction and nod timing come from simulated checks only. Check that the pointer moves the way you expect, and that one deliberate nod gives one click, before relying on it.
+
 ## Head Dial
 
 Right-click the tray icon and choose Head Dial demo first. The wheel turns through the commands on its own. A highlighted choice stays on the wheel and is marked not sent, so volume and playback stay as they are.

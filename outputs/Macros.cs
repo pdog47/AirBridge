@@ -101,7 +101,7 @@ partial class Macros:Form {
  Label Caption(string s,int x,int y,int w,int h,int size){
  var c=new Label{Text=s,Bounds=new Rectangle(x,y,w,h),Font=new Font("Segoe UI",size),TextAlign=ContentAlignment.MiddleLeft};Controls.Add(c);return c;}
  CheckBox Toggle(string s,int x,int y,int w){var c=new CheckBox{Text=s,Bounds=new Rectangle(x,y,w,30)};Controls.Add(c);return c;}
- void ResetMotion(){motion=new Motion();nods=new DirectionalNods();}
+ void ResetMotion(){motion=new Motion();nods=new DirectionalNods();ResetHeadMouse();}
  public Macros(Icon icon,Action show){
  home=show;Icon=icon;Text="AirBridge  •  Gestures & macros";Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,248,252);ForeColor=Color.FromArgb(26,43,65);
  ClientSize=new Size(700,742);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;
@@ -131,7 +131,9 @@ partial class Macros:Form {
  try{using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))startup.Checked=key!=null&&key.GetValue("AirBridge")!=null;}catch{}
  startup.Click+=(s,e)=>{try{using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
  if(startup.Checked)key.SetValue("AirBridge","\""+Application.ExecutablePath+"\" --tray");else key.DeleteValue("AirBridge",false);}}catch{startup.Checked=!startup.Checked;last.Text="Could not update startup."; }};
- listen.CheckedChanged+=(s,e)=>{if(socket!=null){socket.Close();socket=null;}ResetMotion();received=-10000;
+ listen.CheckedChanged+=(s,e)=>{if(socket!=null){socket.Close();socket=null;}
+ if(!listen.Checked&&headMouseOn)DisableHeadMouse("Head Mouse stopped because tracking was turned off.",true);
+ ResetMotion();received=-10000;
  if(listen.Checked)try{socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,4242));}catch{listen.Checked=false;last.Text="Port 4242 is busy.";}
  live.Text=listen.Checked?"Waiting for a local OpenTrack sender…":"Head motion needs an OpenTrack sender on this PC (UDP 4242).";};
  arm.CheckedChanged+=(s,e)=>RegisterGate();
@@ -143,7 +145,7 @@ partial class Macros:Form {
  SetupTracker();using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  timer.Tick+=(s,e)=>Poll();timer.Start();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
- Disposed+=(s,e)=>{timer.Stop();if(socket!=null)socket.Close();};
+ Disposed+=(s,e)=>{StopHeadMouseQuiet();timer.Stop();if(socket!=null)socket.Close();};
  }
 #if AIRBRIDGE_TEST
  public int CheckLayout(){
@@ -209,7 +211,81 @@ partial class Macros:Form {
  if(!routed||n<0||!OwnWear){prev=-1;return;}
  int old=prev;prev=n;if(old==2&&n<2)Run(4,false);else if(old>=0&&old<2&&n==2)Run(5,false);}
  HeadDialController dial;bool dialOn;
+ // Head Mouse is opt-in per run (never saved). The controller is created on first
+ // enable and every Reset / PushPacket call is serialized on the UI thread under
+ // headMouseLock. PushPacket only runs while headMouseOn, with the monotonic
+ // Stopwatch stamp and the same WPods flag the dial and gestures use.
+ HeadMouseController headMouse;
+ readonly object headMouseLock=new object();
+ bool headMouseOn,headMouseWpods;
+#if AIRBRIDGE_TEST
+ bool testTrackingOpen;
+ int appliedCount;
+ byte[] appliedPacket;
+#endif
+ public bool HeadMouseOn{get{return headMouseOn;}}
+ public Action<bool,string> HeadMouseState;
+ // Called before Head Mouse turns on. False means Ctrl+Alt+H did not register,
+ // and Head Mouse stays off. Null is treated the same way.
+ public Func<bool> HeadMouseHotkey;
  public void BindDial(HeadDialController box){dial=box;}
+ void ResetHeadMouse(){lock(headMouseLock){if(headMouse!=null)headMouse.Reset();}}
+ void NotifyHeadMouse(bool on,string note){
+ if(!string.IsNullOrEmpty(note))ShowDialNote(note);
+ var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
+ bool DisableHeadMouse(string note,bool notify){
+ if(!headMouseOn)return false;
+ headMouseOn=false;ResetMotion();gate.Release();
+ if(notify)NotifyHeadMouse(false,note);
+ return true;}
+ public bool ToggleHeadMouse(){
+ if(headMouseOn){DisableHeadMouse("Head Mouse off.",true);return false;}
+ string why=null;
+ if(!CanStartHeadMouse(out why)){NotifyHeadMouse(false,why);return false;}
+ var armHotkey=HeadMouseHotkey;
+ if(armHotkey==null||!armHotkey()){NotifyHeadMouse(false,"Ctrl+Alt+H is already in use. Head Mouse stays off.");return false;}
+ ResetMotion();gate.Release();
+ lock(headMouseLock){
+  if(headMouse==null)headMouse=new HeadMouseController();
+  headMouse.Reset();headMouseWpods=bridge!=null&&wpods.Checked;headMouseOn=true;}
+ NotifyHeadMouse(true,"Head Mouse on. Move your head to steer; nod once to click. Ctrl+Alt+H stops Head Mouse.");
+ return true;}
+ // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
+ // When Head Mouse is already off this is a no-op, so gesture motion and the hold stay.
+ public void StopHeadMouseAndRecenter(){
+ if(!headMouseOn)return;
+ DisableHeadMouse("Head Mouse stopped.",true);}
+ public void StopHeadMouseQuiet(){
+ headMouseOn=false;
+ try{lock(headMouseLock){if(headMouse!=null)headMouse.Reset();}}catch{}
+ try{gate.Release();}catch{}}
+ bool CanStartHeadMouse(out string why){
+ why=null;
+ if(IsDisposed){why="Head Mouse is unavailable.";return false;}
+ if(testing){why="Simulated motion only. Stop the simulation before turning on Head Mouse.";return false;}
+ if(until!=0){why="Finish desk test before turning on Head Mouse.";return false;}
+ if(dial!=null&&dial.Capture){why="Turn off Head Dial before turning on Head Mouse.";return false;}
+#if AIRBRIDGE_TEST
+ if(testTrackingOpen&&socket==null){
+  if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker, then turn on Head Mouse.";return false;}
+  return true;}
+#endif
+ if(socket==null&&!listen.Checked)listen.Checked=true;
+ if(socket==null){why="Tracking is unavailable. UDP 4242 is not open, so Head Mouse cannot start.";return false;}
+ if(received<0||time.ElapsedMilliseconds-received>500){why="Start the tracker, then turn on Head Mouse.";return false;}
+ return true;}
+ // True when Head Mouse took this tracker sample. While it is on, tilt, nod and
+ // shake never see the sample; the dial cannot be open at the same time.
+ internal bool OfferHeadMouse(byte[] packet,long stamp){
+ if(dial!=null&&dial.Capture){
+  if(headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
+  return false;}
+ if(!headMouseOn)return false;
+ if(testing||until!=0){
+  DisableHeadMouse(testing?"Head Mouse stopped: simulated motion only.":"Head Mouse stopped for the desk test.",true);
+  return false;}
+ lock(headMouseLock){if(headMouseOn&&headMouse!=null)headMouse.PushPacket(packet,stamp,headMouseWpods);}
+ return true;}
  public void ShowDialNote(string text){
  if(string.IsNullOrEmpty(text))return;
  if(last.Text!=text)last.Text=text;
@@ -232,29 +308,65 @@ partial class Macros:Form {
  internal bool OfferMotion(double yaw,double pitch,double roll,long stamp){
  bool capture=dial!=null&&dial.Capture;
  if(capture!=dialOn){ResetMotion();dialOn=capture;}
- if(capture){dial.Consume(yaw,pitch,roll,stamp,bridge!=null&&wpods.Checked);return true;}
+ if(capture){
+  if(headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
+  dial.Consume(yaw,pitch,roll,stamp,bridge!=null&&wpods.Checked);return true;}
+ if(headMouseOn)return true;
  if(until!=0)frames++;
  if(gate.Active&&!gate.Ready(stamp))return false;
  int gesture=motion.Push(stamp,yaw,pitch,roll);FireGesture(gesture);
  int dir=nods.Push(stamp,yaw,pitch,roll);
  if(dir==DirectionalNods.Down)FireGesture(6);else if(dir==DirectionalNods.Up)FireGesture(7);
  return false;}
+ void ConsumeTrackerBatch(byte[][] batch,int count,bool queued){
+  bool capture=dial!=null&&dial.Capture;
+  if(queued){
+   byte[] raw=null;double[] pose=null;
+   for(int i=0;i<count;i++){
+    if(batch==null||batch[i]==null)continue;
+    var a=Motion.Decode(batch[i]);if(a==null)continue;
+    raw=batch[i];pose=a;}
+   if(pose!=null){ApplyTrackerPose(raw,pose);return;}}
+  if(received<0||time.ElapsedMilliseconds-received<=500)return;
+  bool lost=headMouseOn;received=-10000;
+  if(lost)DisableHeadMouse("Head Mouse stopped because tracking paused.",true);
+  ResetMotion();
+  live.Text=capture?"Head Dial tracking paused. No samples. Other macros stay off.":lost?"Head Mouse stopped. No tracker samples.":"Motion stream paused";}
+ void ApplyTrackerPose(byte[] raw,double[] pose){
+  long stamp=time.ElapsedMilliseconds;received=stamp;
+  motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
+  live.Text=(headMouseOn?"Head Mouse   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
+  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Nod once to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
+#if AIRBRIDGE_TEST
+  appliedCount++;appliedPacket=raw;
+#endif
+  if(OfferHeadMouse(raw,stamp))return;
+  OfferMotion(pose[0],pose[1],pose[2],stamp);}
  void Poll(){
  GateTick();
  bool capture=dial!=null&&dial.Capture;
  if(capture!=dialOn){ResetMotion();dialOn=capture;}
+ if(capture&&headMouseOn)DisableHeadMouse("Head Mouse stopped because Head Dial opened.",true);
+ if(headMouseOn){
+  bool sourceWpods=bridge!=null&&wpods.Checked;
+  if(testing||until!=0)DisableHeadMouse(testing?"Head Mouse stopped: simulated motion only.":"Head Mouse stopped for the desk test.",true);
+  else if(sourceWpods!=headMouseWpods)DisableHeadMouse("Head Mouse stopped because the tracker changed.",true);}
  if(socket==null){
+  if(headMouseOn)DisableHeadMouse("Head Mouse stopped because tracking is unavailable.",true);
   if(capture)ShowDialNote("Head Dial tracking is unavailable. UDP 4242 is not open. Other macros stay off.");
   return;}
  try{
-  if(time.ElapsedMilliseconds-received>500&&received>=0){ResetMotion();received=-10000;live.Text=capture?"Head Dial tracking paused. No samples. Other macros stay off.":"Motion stream paused";}
+  // Read the queue first. A quiet socket older than half a second is a pause.
+  // Datagrams already waiting are not a pause. One clock reading, newest pose
+  // only: a shared stamp would drop the later packets and keep the oldest.
+  byte[][] batch=null;int n=0;
   for(int i=0;i<20&&socket.Available>0;i++){
-   IPEndPoint from=null;var a=Motion.Decode(socket.Receive(ref from));if(a==null)continue;
-   received=time.ElapsedMilliseconds;motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
-   live.Text=string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",a[0],a[1],a[2]);
-   if(bridge!=null&&!testing)info.Text="Motion connected. Use Recenter if your resting position changes.";
-   if(OfferMotion(a[0],a[1],a[2],received))continue;}
- }catch(SocketException){listen.Checked=false;}
+   if(batch==null)batch=new byte[20][];
+   IPEndPoint from=null;batch[n++]=socket.Receive(ref from);}
+  ConsumeTrackerBatch(batch,n,n>0);
+ }catch(SocketException){
+  if(headMouseOn)DisableHeadMouse("Head Mouse stopped because tracking was lost.",true);
+  listen.Checked=false;}
  }
  static void SendKey(byte k,bool up){bool page=k==33||k==34;keybd_event(k,(byte)(k==33?73:k==34?81:0),(uint)((page||k>=173||k==91?1:0)+(up?2:0)),UIntPtr.Zero);}
  async void Run(int k,bool test){
@@ -282,4 +394,60 @@ partial class Macros:Form {
  SendKey(main,true);
  list.Reverse();foreach(byte key in list)SendKey(key,true);
  }
+#if AIRBRIDGE_TEST
+ public int CheckHeadMouseSafety(){
+  int bad=0;
+  bool timerOn=timer.Enabled;timer.Stop();
+  var priorHotkey=HeadMouseHotkey;
+  try{
+   byte[] older=PosePacket(12,0,0),newer=PosePacket(47,1,0);
+   received=time.ElapsedMilliseconds-5000;
+   appliedCount=0;appliedPacket=null;
+   ConsumeTrackerBatch(new byte[][]{older,new byte[8],newer},3,true);
+   if(appliedCount!=1||!object.ReferenceEquals(appliedPacket,newer))UiFit.Miss(ref bad,"burst kept a pose other than the newest");
+   if(live.Text.IndexOf("Yaw 47")<0||live.Text.IndexOf("paused")>=0)UiFit.Miss(ref bad,"queued burst was marked dead or hid the newest pose");
+   if(received<0||time.ElapsedMilliseconds-received>500)UiFit.Miss(ref bad,"queued burst did not refresh the tracker clock");
+
+   if(time.ElapsedMilliseconds<700)System.Threading.Thread.Sleep((int)(700-time.ElapsedMilliseconds));
+   received=time.ElapsedMilliseconds-600;
+   appliedCount=0;
+   ConsumeTrackerBatch(new byte[][]{new byte[4]},1,true);
+   if(appliedCount!=0)UiFit.Miss(ref bad,"undecodable queue was applied");
+   if(live.Text!="Motion stream paused"||received!=-10000)UiFit.Miss(ref bad,"undecodable queue skipped the pause after the read");
+
+   Motion kept=motion;
+   long stamp=time.ElapsedMilliseconds;received=stamp;
+   gate.Press(stamp);
+   StopHeadMouseAndRecenter();
+   if(!gate.Active)UiFit.Miss(ref bad,"hotkey while off released the hold");
+   if(!object.ReferenceEquals(kept,motion))UiFit.Miss(ref bad,"hotkey while off reset motion");
+   gate.Release();
+
+   testTrackingOpen=true;received=time.ElapsedMilliseconds;
+   kept=motion;gate.Press(received);
+   HeadMouseHotkey=()=>false;
+   if(ToggleHeadMouse()||HeadMouseOn)UiFit.Miss(ref bad,"head mouse enabled when ctrl alt h failed");
+   if(last.Text.IndexOf("stays off")<0)UiFit.Miss(ref bad,"failed hotkey did not explain: "+last.Text);
+   if(!gate.Active||!object.ReferenceEquals(kept,motion))UiFit.Miss(ref bad,"failed hotkey reset motion or the hold");
+   gate.Release();
+
+   int calls=0;
+   HeadMouseHotkey=()=>{calls++;return true;};
+   if(!ToggleHeadMouse()||!HeadMouseOn||calls!=1)UiFit.Miss(ref bad,"head mouse did not arm when ctrl alt h registered");
+   StopHeadMouseAndRecenter();
+   if(HeadMouseOn)UiFit.Miss(ref bad,"hotkey while on left head mouse running");
+  }catch(Exception ex){UiFit.Miss(ref bad,"head mouse safety "+ex.GetType().Name+" "+ex.Message);}
+  finally{
+   try{if(HeadMouseOn)DisableHeadMouse("Head Mouse stopped.",false);}catch{}
+   try{gate.Release();}catch{}
+   testTrackingOpen=false;HeadMouseHotkey=priorHotkey;received=-10000;
+   if(timerOn)timer.Start();}
+  return bad;}
+ static byte[] PosePacket(double yaw,double pitch,double roll){
+  var raw=new byte[48];
+  Buffer.BlockCopy(BitConverter.GetBytes(yaw),0,raw,24,8);
+  Buffer.BlockCopy(BitConverter.GetBytes(pitch),0,raw,32,8);
+  Buffer.BlockCopy(BitConverter.GetBytes(roll),0,raw,40,8);
+  return raw;}
+#endif
 }

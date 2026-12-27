@@ -257,6 +257,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   try{poll.Stop();}catch(Exception){}
   try{guardPoll.Stop();}catch(Exception){}
   try{UnregisterDialHotkey();}catch(Exception){}
+  try{UnregisterHeadMouseHotkey();}catch(Exception){}
+  try{if(macros!=null)macros.StopHeadMouseQuiet();}catch(Exception){}
   try{SaveRoutePrefs();}catch(Exception){}
   try{if(headDial!=null){headDial.Dispose();headDial=null;}}catch(Exception){}
   try{if(macros!=null){macros.Dispose();macros=null;}}catch(Exception){}
@@ -266,9 +268,18 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  static bool created;
  const int dialHotId=782;
  const uint dialHotMods=0x0001|0x0002|0x4000;
+ const int headMouseHotId=783;
+ const uint headMouseHotMods=0x0001|0x0002|0x4000;
  HeadDialController headDial;
  bool headDialLive,dialHotkeyOn;
  IntPtr dialHwnd;
+ bool headMouseHotkeyOn;
+#if AIRBRIDGE_TEST
+ Func<bool> headMouseHotkeyProbe;
+#endif
+ IntPtr headMouseHwnd;
+ ToolStripMenuItem headMouseItem;
+ string trayBase="";
  NotifyIcon tray=new NotifyIcon();
  Timer poll=new Timer{Interval=1500};
  Battery battery=new Battery();
@@ -311,13 +322,14 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
 #endif
  FormClosed+=(s,e)=>{tick.Stop();popup.Dispose();};
  sound=Action("Sound settings",197,464,165,OpenSettings);
- Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);dialHwnd=Handle;headDial=new HeadDialController(this);macros.BindDial(headDial);home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
+ Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);dialHwnd=Handle;headDial=new HeadDialController(this);macros.BindDial(headDial);macros.HeadMouseState=OnHeadMouseNotice;macros.HeadMouseHotkey=RegisterHeadMouseHotkey;home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
  tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ShowPanel();};
  var menu=new ContextMenuStrip();menu.Items.Add("Home",null,(s,e)=>OpenHome());menu.Items.Add("Gestures && macros",null,(s,e)=>OpenMacros());
  menu.Items.Add("Head Dial (Ctrl+Alt+D)",null,(s,e)=>ToggleHeadDial());menu.Items.Add("Head Dial demo",null,(s,e)=>OpenHeadDialDemo());
+ headMouseItem=new ToolStripMenuItem("Head Mouse (off)");headMouseItem.ToolTipText="Opt-in for this run only. Ctrl+Alt+H stops Head Mouse.";headMouseItem.Click+=(s,e)=>ToggleHeadMouse();menu.Items.Add(headMouseItem);
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
  Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
- FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();if(macros!=null){macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
+ FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();UnregisterDialHotkey();UnregisterHeadMouseHotkey();if(macros!=null){macros.StopHeadMouseQuiet();macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
  return;
@@ -328,26 +340,66 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  protected override bool ProcessCmdKey(ref Message m,Keys key){if(key==Keys.Escape){Hide();return true;}return base.ProcessCmdKey(ref m,key);}
  protected override void WndProc(ref Message m){
   if(m.Msg==0x312&&m.WParam.ToInt32()==dialHotId){if(dialHotkeyOn)ToggleHeadDial();return;}
+  if(m.Msg==0x312&&m.WParam.ToInt32()==headMouseHotId){if(headMouseHotkeyOn)StopHeadMouseAndRecenter();return;}
   base.WndProc(ref m);}
- protected override void OnHandleDestroyed(EventArgs e){UnregisterDialHotkey();base.OnHandleDestroyed(e);}
+ protected override void OnHandleDestroyed(EventArgs e){UnregisterDialHotkey();UnregisterHeadMouseHotkey();base.OnHandleDestroyed(e);}
  void RegisterDialHotkey(){
   if(dialHotkeyOn)return;
   dialHwnd=Handle;
   dialHotkeyOn=RegisterHotKey(dialHwnd,dialHotId,dialHotMods,(uint)Keys.D);
   if(!dialHotkeyOn)ExplainDial("Ctrl+Alt+D is already in use. Open Head Dial from the tray menu.");}
  void UnregisterDialHotkey(){if(!dialHotkeyOn)return;UnregisterHotKey(dialHwnd,dialHotId);dialHotkeyOn=false;}
+ bool RegisterHeadMouseHotkey(){
+  if(headMouseHotkeyOn)return true;
+#if AIRBRIDGE_TEST
+  if(headMouseHotkeyProbe!=null)return headMouseHotkeyProbe();
+#endif
+  headMouseHwnd=Handle;
+  headMouseHotkeyOn=RegisterHotKey(headMouseHwnd,headMouseHotId,headMouseHotMods,(uint)Keys.H);
+  return headMouseHotkeyOn;}
+ void UnregisterHeadMouseHotkey(){if(!headMouseHotkeyOn)return;UnregisterHotKey(headMouseHwnd,headMouseHotId);headMouseHotkeyOn=false;}
+ void ToggleHeadMouse(){
+  if(macros==null)return;
+  if(macros.HeadMouseOn){macros.ToggleHeadMouse();SyncHeadMouseUi();return;}
+  if(!RegisterHeadMouseHotkey()){ExplainHeadMouse("Ctrl+Alt+H is already in use. Head Mouse stays off.");return;}
+  if(headDial!=null&&headDial.IsOpen){headDial.Close();headDialLive=false;}
+  if(!macros.ToggleHeadMouse())UnregisterHeadMouseHotkey();
+  SyncHeadMouseUi();}
+ void StopHeadMouseAndRecenter(){
+  if(macros==null)return;
+  macros.StopHeadMouseAndRecenter();SyncHeadMouseUi();}
+ void OnHeadMouseNotice(bool on,string note){
+  if(!on)UnregisterHeadMouseHotkey();
+  SyncHeadMouseUi();
+  if(!string.IsNullOrEmpty(note))ExplainHeadMouse(note);}
+ void SyncHeadMouseUi(){
+  bool on=macros!=null&&macros.HeadMouseOn;
+  if(headMouseItem!=null){headMouseItem.Checked=on;headMouseItem.Text=on?"Head Mouse (on)":"Head Mouse (off)";}
+  ApplyTrayText();}
+ void ApplyTrayText(){
+  if(tray==null)return;
+  string text=trayBase??"";if(macros!=null&&macros.HeadMouseOn)text+=" • Head Mouse on";
+  if(text.Length>63)text=text.Substring(0,63);
+  tray.Text=text;}
+ void ExplainHeadMouse(string text){
+  try{if(tray!=null&&tray.Visible)tray.ShowBalloonTip(4500,"Head Mouse",text,ToolTipIcon.Info);}catch(Exception){}
+  if(macros!=null)macros.ShowDialNote(text);}
  void ToggleHeadDial(){
   if(!ToggleHeadDialCore())return;
   string note=macros==null?null:macros.LiveDialStatus();
   if(note!=null)ExplainDial(note);}
  internal bool ToggleHeadDialCore(){
   if(headDial==null)return false;
+  if(macros!=null&&macros.HeadMouseOn){ExplainDial("Turn off Head Mouse before opening Head Dial.");return false;}
   bool wasLive=headDialLive&&headDial.IsOpen;
   headDial.ToggleLive();
   if(wasLive&&!headDial.IsOpen){headDialLive=false;return false;}
   headDialLive=headDial.IsOpen;
   return headDialLive;}
- void OpenHeadDialDemo(){if(headDial==null)return;headDial.OpenDemo();headDialLive=false;}
+ void OpenHeadDialDemo(){
+  if(headDial==null)return;
+  if(macros!=null&&macros.HeadMouseOn){ExplainDial("Turn off Head Mouse before opening Head Dial demo.");return;}
+  headDial.OpenDemo();headDialLive=false;}
  void ExplainDial(string text){
   try{if(tray!=null&&tray.Visible)tray.ShowBalloonTip(4500,"Head Dial",text,ToolTipIcon.Info);}catch(Exception){}
   if(macros!=null)macros.ShowDialNote(text);}
@@ -390,7 +442,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  pods.BackColor=actual==m?blue:Color.White;pods.ForeColor=actual==m?Color.White:ink;
  yeti.BackColor=actual==y?blue:Color.White;yeti.ForeColor=actual==y?Color.White:ink;
  sound.Text=offerBluetooth?"Bluetooth settings":"Sound settings";
- tray.Text="AirBridge • "+(blocked?"Staying off":a==null?"Disconnected":actual==m?"AirPods mic":actual==y?"Yeti Orb":"Connected");
+ trayBase="AirBridge • "+(blocked?"Staying off":a==null?"Disconnected":actual==m?"AirPods mic":actual==y?"Yeti Orb":"Connected");SyncHeadMouseUi();
  home.Sync(status.Text,levels.Text,output.Text,input.Text,sensor.Text,Audio.Current(0,0),blocked?hint.Text:"",connect,leave,yeti,pods,offerBluetooth);if(!routed)wear.Reset();if(connected)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());
  ApplyAppRouting();
  }catch(Exception ex){hint.Text="Audio unavailable ("+ex.HResult.ToString("X")+"). Check Sound settings.";}}
@@ -409,6 +461,24 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  int down=nods.Push(2000,0,0,0);
  if(down!=DirectionalNods.Down){bad++;UiFit.Note("DirectionalNods down got "+down);}
  return bad;}
+#if AIRBRIDGE_TEST
+ internal int CheckHeadMouseHotkey(){
+  int bad=0;
+  headMouseHotkeyProbe=()=>false;
+  try{
+   if(headMouseHotkeyOn)UiFit.Miss(ref bad,"ctrl alt h registered before head mouse is on");
+   bool dialOpen=headDial!=null&&headDial.IsOpen;
+   ToggleHeadMouse();
+   if(macros!=null&&macros.HeadMouseOn)UiFit.Miss(ref bad,"head mouse enabled when ctrl alt h failed");
+   if(headMouseHotkeyOn)UiFit.Miss(ref bad,"failed ctrl alt h left the hotkey armed");
+   if(headDial!=null&&headDial.IsOpen!=dialOpen)UiFit.Miss(ref bad,"failed ctrl alt h changed head dial");
+  }finally{headMouseHotkeyProbe=null;UnregisterHeadMouseHotkey();}
+  try{
+   if(!RegisterHeadMouseHotkey()||!headMouseHotkeyOn)UiFit.Miss(ref bad,"ctrl alt h did not register for head mouse");
+  }finally{UnregisterHeadMouseHotkey();}
+  if(headMouseHotkeyOn)UiFit.Miss(ref bad,"ctrl alt h stayed registered while head mouse is off");
+  return bad;}
+#endif
  static int Probe(){
  File.WriteAllText(UiFit.Log,"");
  int bad=Routing.SelfCheck()+Updates.SelfCheck()+ModuleChecks();
@@ -426,7 +496,12 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
  if(Updates.Current!="0.10.0")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
+ bad+=HeadMouseMotionTests.Run();
+ bad+=HeadMouseNodTests.Run();
+ bad+=HeadMouseControllerTests.Run();
  bad+=HeadDialLive.CheckHotkey(bridge);
+ bad+=bridge.CheckHeadMouseHotkey();
+ if(bridge.macros!=null)bad+=bridge.macros.CheckHeadMouseSafety();
  }finally{
  try{bridge.tray.Visible=false;}catch(Exception){}
  try{bridge.guardPoll.Stop();}catch(Exception){}

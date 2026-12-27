@@ -4,9 +4,9 @@ try {
  $metadata="$env:windir\System32\WinMetadata"
  $refs=@("System.Runtime","System.Runtime.WindowsRuntime","System.Runtime.InteropServices.WindowsRuntime","System.Collections","System.Threading.Tasks") | ForEach-Object {"/r:$framework\$_.dll"}
  $refs+=@("Devices","Foundation","Storage","Media") | ForEach-Object {"/r:$metadata\Windows.$_.winmd"}
- & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /out:AirBridge.exe @refs Audio.cs Battery.cs Popup.cs Home.cs Meter.cs Macros.cs HoldGate.cs Tracker.cs AirBridge.cs Updates.cs UpdateInstaller.cs AppAudioRouting.cs StremioSessionGuard.cs BudModes.cs DirectionalNods.cs HeadDialMotion.cs HeadDialController.cs HeadDialForm.cs
+ & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /out:AirBridge.exe @refs Audio.cs Battery.cs Popup.cs Home.cs Meter.cs Macros.cs HoldGate.cs Tracker.cs AirBridge.cs Updates.cs UpdateInstaller.cs AppAudioRouting.cs StremioSessionGuard.cs BudModes.cs DirectionalNods.cs HeadDialMotion.cs HeadDialController.cs HeadDialForm.cs HeadMouseMotion.cs HeadMouseNod.cs HeadMouseController.cs
  if ($LASTEXITCODE) { exit $LASTEXITCODE }
  # Self-test binary: same sources with AIRBRIDGE_TEST; Main runs Probe and exits with the miss count.
- & "$framework\csc.exe" /nologo /target:exe /platform:x64 /define:AIRBRIDGE_TEST /out:AirBridge.Test.exe @refs Audio.cs Battery.cs Popup.cs Home.cs Meter.cs Macros.cs HoldGate.cs Tracker.cs AirBridge.cs Updates.cs UpdateInstaller.cs AppAudioRouting.cs StremioSessionGuard.cs BudModes.cs DirectionalNods.cs HeadDialMotion.cs HeadDialController.cs HeadDialForm.cs ..\tests\HeadDialLiveTests.cs
+ & "$framework\csc.exe" /nologo /target:exe /platform:x64 /define:AIRBRIDGE_TEST /out:AirBridge.Test.exe @refs Audio.cs Battery.cs Popup.cs Home.cs Meter.cs Macros.cs HoldGate.cs Tracker.cs AirBridge.cs Updates.cs UpdateInstaller.cs AppAudioRouting.cs StremioSessionGuard.cs BudModes.cs DirectionalNods.cs HeadDialMotion.cs HeadDialController.cs HeadDialForm.cs HeadMouseMotion.cs HeadMouseNod.cs HeadMouseController.cs ..\tests\HeadDialLiveTests.cs ..\tests\HeadMouseMotionTests.cs ..\tests\HeadMouseNodTests.cs ..\tests\HeadMouseControllerTests.cs
  exit $LASTEXITCODE
 } finally { Pop-Location }
