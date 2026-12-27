@@ -10,6 +10,7 @@
 *.hexlog
 *.log
 Preferences.txt
+AirBridge.headmouse*.txt
 AirBridge.routing.txt
 AirBridge.buds.txt
 AirBridge.release.url

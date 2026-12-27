@@ -14,13 +14,13 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 // Custom feeds stay read-only. A newer stable pdog47/AirBridge release can be installed only after the GitHub sha256 digest, size, and assembly identity match.
-[assembly: System.Reflection.AssemblyVersion("0.11.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.11.9.0")]
+[assembly: System.Reflection.AssemblyVersion("0.12.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.12.0.0")]
 [assembly: System.Reflection.AssemblyTitle("AirBridge")]
 [assembly: System.Reflection.AssemblyProduct("AirBridge")]
 
 static class Updates {
- public const string Current = "0.11.9";
+ public const string Current = "0.12.0";
  // origin in .git/config is https://github.com/pdog47/AirBridge.git
  public const string DefaultUrl = "https://api.github.com/repos/pdog47/AirBridge/releases/latest";
  public const string SettingName = "AirBridge.release.url";
@@ -1244,7 +1244,7 @@ static class Updates {
   ok(OpenPage("https://example.com/x", delegate(string u) { opened = u; }) && opened == "https://example.com/x", "open https");
   ok(ReadConfiguredUrl("# comment\r\n\r\nhttps://example.com/rel\r\n") == "https://example.com/rel", "setting line");
   ok(ReadConfiguredUrl("# only\n") == null, "setting empty");
-  ok(Current == "0.11.9", "current");
+  ok(Current == "0.12.0", "current");
   ok(newer.Install == null, "custom no install");
   ok(IsOfficialMetadataUrl(DefaultUrl), "official meta");
   ok(!IsOfficialMetadataUrl(DefaultUrl + "?x=1"), "meta query");
@@ -1256,17 +1256,17 @@ static class Updates {
   ok(!IsSafeMetadataRedirect(DefaultUrl, "https://objects.githubusercontent.com/a"), "meta redirect cdn");
   ok(IsSafeMetadataRedirect(DefaultUrl, DefaultUrl), "meta redirect same");
   string hex64 = new string('a', 64);
-  string assetUrl = "https://github.com/pdog47/AirBridge/releases/download/v0.11.10/AirBridge.exe";
-  string good = "{\"tag_name\":\"v0.11.10\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.11.10\",\"assets\":[{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"digest\":\"sha256:" + hex64 + "\",\"browser_download_url\":\"" + assetUrl + "\"}]}";
+  string assetUrl = "https://github.com/pdog47/AirBridge/releases/download/v0.12.1/AirBridge.exe";
+  string good = "{\"tag_name\":\"v0.12.1\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.12.1\",\"assets\":[{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"digest\":\"sha256:" + hex64 + "\",\"browser_download_url\":\"" + assetUrl + "\"}]}";
   Outcome offer = Check(DefaultUrl, delegate(string u, int t) { return good; });
-  ok(offer.Kind == "newer" && offer.Install != null && offer.Install.Ok && offer.Install.Sha256 == hex64 && offer.Install.Url == assetUrl && offer.Install.Version == "0.11.10" && offer.Install.Size == 205312 && offer.Message.IndexOf("will not download") < 0, "official offer");
+  ok(offer.Kind == "newer" && offer.Install != null && offer.Install.Ok && offer.Install.Sha256 == hex64 && offer.Install.Url == assetUrl && offer.Install.Version == "0.12.1" && offer.Install.Size == 205312 && offer.Message.IndexOf("will not download") < 0, "official offer");
   Outcome feed = Check("https://example.com/releases.json", delegate(string u, int t) { return good; });
   ok(feed.Kind == "newer" && feed.Install == null && feed.Message.IndexOf("will not download") > 0, "custom feed read-only");
   Outcome pre = Check(DefaultUrl, delegate(string u, int t) { return good.Replace("\"prerelease\":false", "\"prerelease\":true"); });
   ok(pre.Install == null && pre.Kind == "newer", "prerelease blocked");
   Outcome draftRel = Check(DefaultUrl, delegate(string u, int t) { return good.Replace("\"draft\":false", "\"draft\":true"); });
   ok(draftRel.Install == null, "draft blocked");
-  string nodigest = "{\"tag_name\":\"v0.11.10\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.11.10\",\"assets\":[{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"browser_download_url\":\"" + assetUrl + "\"}]}";
+  string nodigest = "{\"tag_name\":\"v0.12.1\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.12.1\",\"assets\":[{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"browser_download_url\":\"" + assetUrl + "\"}]}";
   ok(Check(DefaultUrl, delegate(string u, int t) { return nodigest; }).Install == null, "digest required");
   ok(Check(DefaultUrl, delegate(string u, int t) { return good.Replace("sha256:" + hex64, "sha1:" + new string('b', 40)); }).Install == null, "digest algo");
   string nullExe = good.Replace("\"digest\":\"sha256:" + hex64 + "\"", "\"digest\":null");
@@ -1274,10 +1274,10 @@ static class Updates {
   Offer nullExeJudge = Judge(DefaultUrl, nullExeInfo);
   Outcome nullExeOffer = Check(DefaultUrl, delegate(string u, int t) { return nullExe; });
   ok(!nullExeJudge.Ok && nullExeJudge.Reason == "digest" && nullExeOffer.Install == null && nullExeOffer.Kind == "newer", "null exe digest");
-  string nullZip = good.Replace("}]}", "},{\"name\":\"AirBridge-Tracker.zip\",\"state\":\"uploaded\",\"size\":100,\"digest\":null,\"browser_download_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.11.10/AirBridge-Tracker.zip\"}]}");
+  string nullZip = good.Replace("}]}", "},{\"name\":\"AirBridge-Tracker.zip\",\"state\":\"uploaded\",\"size\":100,\"digest\":null,\"browser_download_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.12.1/AirBridge-Tracker.zip\"}]}");
   Outcome nullZipOffer = Check(DefaultUrl, delegate(string u, int t) { return nullZip; });
   ok(nullZipOffer.Kind == "newer" && nullZipOffer.Install != null && nullZipOffer.Install.Ok && nullZipOffer.Install.Sha256 == hex64 && nullZipOffer.Install.Url == assetUrl, "null zip digest");
-  string nullZipFirst = "{\"tag_name\":\"v0.11.10\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.11.10\",\"assets\":[{\"digest\":null,\"name\":\"AirBridge-Tracker.zip\",\"state\":\"uploaded\",\"size\":100,\"browser_download_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.11.10/AirBridge-Tracker.zip\"},{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"digest\":\"sha256:" + hex64 + "\",\"browser_download_url\":\"" + assetUrl + "\"}]}";
+  string nullZipFirst = "{\"tag_name\":\"v0.12.1\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/pdog47/AirBridge/releases/tag/v0.12.1\",\"assets\":[{\"digest\":null,\"name\":\"AirBridge-Tracker.zip\",\"state\":\"uploaded\",\"size\":100,\"browser_download_url\":\"https://github.com/pdog47/AirBridge/releases/download/v0.12.1/AirBridge-Tracker.zip\"},{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"digest\":\"sha256:" + hex64 + "\",\"browser_download_url\":\"" + assetUrl + "\"}]}";
   Outcome zipFirst = Check(DefaultUrl, delegate(string u, int t) { return nullZipFirst; });
   ok(zipFirst.Install != null && zipFirst.Install.Ok && zipFirst.Install.Sha256 == hex64 && zipFirst.Kind == "newer", "null zip first");
   bool dupDigest = false;
@@ -1286,37 +1286,37 @@ static class Updates {
   ok(dupDigest, "duplicate digest");
   ok(Check(DefaultUrl, delegate(string u, int t) { return good.Replace(assetUrl, "https://evil.example/AirBridge.exe"); }).Install == null, "evil asset");
   ok(Check(DefaultUrl, delegate(string u, int t) { return good.Replace("205312", "99999999"); }).Install == null, "size cap");
-  ok(Check(DefaultUrl, delegate(string u, int t) { return good.Replace("v0.11.10", "v" + Current); }).Install == null, "not newer");
+  ok(Check(DefaultUrl, delegate(string u, int t) { return good.Replace("v0.12.1", "v" + Current); }).Install == null, "not newer");
   string twice = good.Replace("}]}", "},{\"name\":\"AirBridge.exe\",\"state\":\"uploaded\",\"size\":205312,\"digest\":\"sha256:" + hex64 + "\",\"browser_download_url\":\"" + assetUrl + "\"}]}");
   Outcome twoExe = Check(DefaultUrl, delegate(string u, int t) { return twice; });
   ok(twoExe.Kind == "newer" && twoExe.Install == null, "two exe");
-  ok(IsOfficialAssetUrl(assetUrl, "v0.11.11"), "asset exact");
-  ok(!IsOfficialAssetUrl(assetUrl + "?a=1", "v0.11.10"), "asset query");
-  ok(!IsOfficialAssetUrl(assetUrl.Replace("AirBridge.exe", "Other.exe"), "v0.11.10"), "asset name");
-  ok(!IsOfficialAssetUrl(assetUrl, "v0.11.10"), "asset tag");
-  ok(!IsOfficialAssetUrl("https://github.com/other/AirBridge/releases/download/v0.11.10/AirBridge.exe", "v0.11.10"), "asset owner");
-  ok(IsSafeDownloadHop(assetUrl, "https://release-assets.githubusercontent.com/github-production-release-asset/1", "v0.11.10"), "cdn hop");
-  ok(IsSafeDownloadHop(assetUrl, "https://objects.githubusercontent.com/github-production-release-asset/1?x=1", "v0.11.10"), "objects hop");
-  ok(IsSafeDownloadHop("https://objects.githubusercontent.com/a", "https://github-releases.githubusercontent.com/b", "v0.11.10"), "cdn to cdn");
-  ok(!IsSafeDownloadHop(assetUrl, "http://release-assets.githubusercontent.com/a", "v0.11.10"), "cdn http");
-  ok(!IsSafeDownloadHop(assetUrl, "https://evil.example/a", "v0.11.10"), "evil hop");
-  ok(!IsSafeDownloadHop(assetUrl, "https://raw.githubusercontent.com/pdog47/AirBridge/main/AirBridge.exe", "v0.11.10"), "raw hop");
-  ok(!IsSafeDownloadHop(assetUrl, "https://github.com/pdog47/AirBridge/archive/refs/tags/v0.11.10.zip", "v0.11.10"), "archive hop");
-  ok(!IsSafeDownloadHop(assetUrl, "https://user:pass@objects.githubusercontent.com/a", "v0.11.10"), "cdn creds");
-  ok(!IsSafeDownloadHop("https://evil.example/a", "https://objects.githubusercontent.com/a", "v0.11.10"), "from evil");
-  ok(IsRepoPage("https://github.com/pdog47/AirBridge/releases/tag/v0.11.10"), "repo page");
-  ok(!IsRepoPage("https://github.com/other/AirBridge/releases/tag/v0.11.10"), "other repo page");
+  ok(IsOfficialAssetUrl(assetUrl, "v0.12.1"), "asset exact");
+  ok(!IsOfficialAssetUrl(assetUrl + "?a=1", "v0.12.1"), "asset query");
+  ok(!IsOfficialAssetUrl(assetUrl.Replace("AirBridge.exe", "Other.exe"), "v0.12.1"), "asset name");
+  ok(!IsOfficialAssetUrl(assetUrl, "v0.12.2"), "asset tag");
+  ok(!IsOfficialAssetUrl("https://github.com/other/AirBridge/releases/download/v0.12.1/AirBridge.exe", "v0.12.1"), "asset owner");
+  ok(IsSafeDownloadHop(assetUrl, "https://release-assets.githubusercontent.com/github-production-release-asset/1", "v0.12.1"), "cdn hop");
+  ok(IsSafeDownloadHop(assetUrl, "https://objects.githubusercontent.com/github-production-release-asset/1?x=1", "v0.12.1"), "objects hop");
+  ok(IsSafeDownloadHop("https://objects.githubusercontent.com/a", "https://github-releases.githubusercontent.com/b", "v0.12.1"), "cdn to cdn");
+  ok(!IsSafeDownloadHop(assetUrl, "http://release-assets.githubusercontent.com/a", "v0.12.1"), "cdn http");
+  ok(!IsSafeDownloadHop(assetUrl, "https://evil.example/a", "v0.12.1"), "evil hop");
+  ok(!IsSafeDownloadHop(assetUrl, "https://raw.githubusercontent.com/pdog47/AirBridge/main/AirBridge.exe", "v0.12.1"), "raw hop");
+  ok(!IsSafeDownloadHop(assetUrl, "https://github.com/pdog47/AirBridge/archive/refs/tags/v0.12.1.zip", "v0.12.1"), "archive hop");
+  ok(!IsSafeDownloadHop(assetUrl, "https://user:pass@objects.githubusercontent.com/a", "v0.12.1"), "cdn creds");
+  ok(!IsSafeDownloadHop("https://evil.example/a", "https://objects.githubusercontent.com/a", "v0.12.1"), "from evil");
+  ok(IsRepoPage("https://github.com/pdog47/AirBridge/releases/tag/v0.12.1"), "repo page");
+  ok(!IsRepoPage("https://github.com/other/AirBridge/releases/tag/v0.12.1"), "other repo page");
   ok(!IsRepoPage("https://evil.example/pdog47/AirBridge"), "evil page");
   string parsedHex;
   ok(TrySha256Digest("sha256:" + hex64, out parsedHex) && parsedHex == hex64, "digest ok");
   ok(TrySha256Digest("SHA256:" + hex64.ToUpperInvariant(), out parsedHex) && parsedHex == hex64, "digest case");
   ok(!TrySha256Digest("sha1:" + new string('a', 40), out parsedHex), "digest sha1");
   ok(!TrySha256Digest(hex64, out parsedHex), "digest bare");
-  ok(AssemblyAccepted("AirBridge", new Version(0, 11, 9, 0), "v0.11.9"), "asm ok");
-  ok(!AssemblyAccepted("AirBridge", new Version(0, 11, 1, 0), "0.11.9"), "asm old");
-  ok(!AssemblyAccepted("Other", new Version(0, 11, 9, 0), "0.11.9"), "asm name");
-  ok(!AssemblyAccepted("airbridge", new Version(0, 11, 9, 0), "0.11.9"), "asm case");
-  ok(VerifyAssemblyFile(Path.Combine(Path.GetTempPath(), "no-such-airbridge-" + Guid.NewGuid().ToString("N")), "0.11.9") == "identity", "asm missing");
+  ok(AssemblyAccepted("AirBridge", new Version(0, 12, 0, 0), "v0.12.0"), "asm ok");
+  ok(!AssemblyAccepted("AirBridge", new Version(0, 11, 1, 0), "0.12.0"), "asm old");
+  ok(!AssemblyAccepted("Other", new Version(0, 12, 0, 0), "0.12.0"), "asm name");
+  ok(!AssemblyAccepted("airbridge", new Version(0, 12, 0, 0), "0.12.0"), "asm case");
+  ok(VerifyAssemblyFile(Path.Combine(Path.GetTempPath(), "no-such-airbridge-" + Guid.NewGuid().ToString("N")), "0.12.0") == "identity", "asm missing");
   ok(Sha256Hex(new byte[0]) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty");
   ok(HashEquals(hex64, hex64.ToUpperInvariant()) && !HashEquals(hex64, new string('b', 64)), "hash compare");
   var big = new MemoryStream(new byte[100]);

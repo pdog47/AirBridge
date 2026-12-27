@@ -26,6 +26,8 @@ class HeadMouseMotionTests {
   CalibrationFailure();
   CalibrationValidation();
   CalibratedSteering();
+  ScreenResponse();
+  AirPodsTurn();
   RangeScale();
   CalibrationSurvives();
   ObserveOnlyCalibration();
@@ -587,6 +589,40 @@ class HeadMouseMotionTests {
  // Calibrated range -30..30 right, -20..20 pitch; screen 660x440. With a range
  // and a screen the steering is absolute: the pointer glides to the mapped
  // gaze position, stops there, and holds through small gaze shifts.
+ static void AirPodsTurn() {
+  var m=new HeadMouseMotion{UseTurnAxis=true};
+  m.SetScreenSpan(1921,1081);
+  m.BeginCalibration();
+  for(int i=-30;i<=30;i++){
+   byte[] p=new byte[48];
+   PutDouble(p,24,-i*.5);PutDouble(p,32,i*.5);PutDouble(p,40,i*.5);
+   m.Observe(p,true);
+  }
+  Check(m.EndCalibration(),"opposing yaw and roll calibrate AirPods turns");
+  m.Seed(960,540);
+  EqInt(Sum(m,8,0,8,0,10),0,"tilt alone does not steer");
+  EqInt(Sum(m,-15,0,15,200,30),960,"turn right reaches edge");
+  EqInt(Sum(m,15,0,-15,800,30),-1920,"turn left reaches edge");
+ }
+
+ static void ScreenResponse() {
+  foreach(int width in new[]{1920,3840}) {
+   HeadMouseMotion m=Calib();
+   m.SetScreenSpan(width,1081);
+   m.Seed(0,540);
+   int x=0,dyTotal=0,dx,dy;
+   for(int t=0;t<=260;t+=20) {
+    // Alternate +/- 2.7 vertical pixels during a full horizontal sweep.
+    m.Update(0,t%40==0?.1:-.1,-30,t,true,out dx,out dy);
+    x+=dx;dyTotal+=Math.Abs(dy);
+    Check(dx>=0&&dx<=Math.Ceiling(width*.08),"bounded forward step "+width);
+   }
+   Console.WriteLine("Head Mouse "+width+" at 260 ms: x="+x+", vertical travel="+dyTotal);
+   Check(x>=.95*(width-1)&&x<width,"reaches 95 percent by 260 ms "+width);
+   Check(dyTotal==0,"horizontal travel ignores vertical noise "+width);
+  }
+ }
+
  static void CalibratedSteering() {
   int dx, dy;
 

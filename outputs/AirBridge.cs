@@ -8,6 +8,53 @@ using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
 
+// Each target waits for a deliberate Space release and fresh tracker samples.
+sealed class DesktopGuide:Form {
+ readonly Rectangle[] screens=Screen.AllScreens.Select(s=>s.Bounds).ToArray();
+ readonly string[] names={"CENTER","FAR LEFT","FAR RIGHT","TOP","BOTTOM"};
+ readonly Label prompt=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter};
+ readonly Stopwatch clock=Stopwatch.StartNew();
+ readonly Queue<Tuple<long,double,double>> recent=new Queue<Tuple<long,double,double>>();
+ public readonly double[] Values=new double[8];
+ int step;
+ public DesktopGuide(){
+  FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
+  TopMost=true;ShowInTaskbar=false;Size=new Size(304,146);
+  BackColor=Color.FromArgb(15,37,62);ForeColor=Color.White;
+  Font=new Font("Segoe UI",11);Controls.Add(prompt);
+  KeyUp+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();else if(e.KeyCode==Keys.Space)CapturePoint();};
+  Shown+=(s,e)=>PlaceTarget();
+ }
+ void PlaceTarget(){
+  var p=Screen.PrimaryScreen.Bounds;
+  Values[6]=p.Left+p.Width/2;Values[7]=p.Top+p.Height/2;
+  var b=step==0?p:step==1?screens.OrderBy(r=>r.Left).First():
+   step==2?screens.OrderByDescending(r=>r.Right).First():
+   step==3?screens.OrderBy(r=>r.Top).First():screens.OrderByDescending(r=>r.Bottom).First();
+  Location=new Point(step==1?b.Left:step==2?b.Right-Width:b.Left+(b.Width-Width)/2,
+    step==3?b.Top:step==4?b.Bottom-Height:b.Top+(b.Height-Height)/2);
+  recent.Clear();
+  prompt.Text=(step+1)+" / 5     "+names[step]+"\n\nTurn your head toward this target.\nHold steady, then press Space.\nEsc cancels";
+ }
+ void Trim(){
+  while(recent.Count>0&&clock.ElapsedMilliseconds-recent.Peek().Item1>240)recent.Dequeue();
+ }
+ public void Sample(double turn,double pitch){
+  Trim();recent.Enqueue(Tuple.Create(clock.ElapsedMilliseconds,turn,pitch));
+ }
+ void CapturePoint(){
+  Trim();
+  if(recent.Count<4||clock.ElapsedMilliseconds-recent.Peek().Item1<120){
+   prompt.Text=names[step]+"\nWaiting for AirPods motion.\nHold still and press Space again.\nEsc cancels";return;
+  }
+  double x=recent.Select(v=>v.Item2).OrderBy(v=>v).ElementAt(recent.Count/2);
+  double y=recent.Select(v=>v.Item3).OrderBy(v=>v).ElementAt(recent.Count/2);
+  if(step==0){Values[0]=x;Values[1]=y;}
+  else Values[step+1]=step<=2?x:y;
+  if(++step==5)DialogResult=DialogResult.OK;
+  else PlaceTarget();
+ }
+}
 struct Slot{public string prior,assigned;}
 static class Copy{
  public const string Status="AirPods Pro   ·   Staying off this PC";
@@ -93,6 +140,9 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  void LoadRoutePrefs(){
  try{if(File.Exists(routePath)){var lines=File.ReadAllLines(routePath);if(lines.Length>0)routeSaved=lines[0]??"";if(lines.Length>1)routeExplicit=lines[1]??"";}}catch{}
  try{if(File.Exists(budsPath)){int m;if(int.TryParse(File.ReadAllText(budsPath).Trim(),out m)&&m>=0&&m<=2)budState.Mode=(BudListen)m;budState.Ready=true;if(budState.Mode==BudListen.SoloLeft||budState.Mode==BudListen.SoloRight){budState.ChosenSolo=budState.Mode;budState.HasSolo=true;}}}catch{}
+ }
+ void LoadMouseRange(){
+ savedCalib=false;
  try{if(File.Exists(headMouseCalibPath)){var parts=File.ReadAllText(headMouseCalibPath).Split(',');double a,b,c,d;if(parts.Length>=4&&double.TryParse(parts[0],NumberStyles.Float,CultureInfo.InvariantCulture,out a)&&double.TryParse(parts[1],NumberStyles.Float,CultureInfo.InvariantCulture,out b)&&double.TryParse(parts[2],NumberStyles.Float,CultureInfo.InvariantCulture,out c)&&double.TryParse(parts[3],NumberStyles.Float,CultureInfo.InvariantCulture,out d)){savedCalib=true;savedRightMin=a;savedRightMax=b;savedPitchMin=c;savedPitchMax=d;}}}catch{}
  }
  void SaveRoutePrefs(){
@@ -287,7 +337,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bool calibrating;
  bool savedCalib;
  double savedRightMin,savedRightMax,savedPitchMin,savedPitchMax;
- string headMouseCalibPath=Path.Combine(Application.StartupPath,"AirBridge.headmouse.txt");
+ string headMouseCalibPath {get{return Path.Combine(Application.StartupPath,"AirBridge.headmouse."+macros.MouseProfile+".txt");}}
  string trayBase="";
  NotifyIcon tray=new NotifyIcon();
  Timer poll=new Timer{Interval=1500};
@@ -375,14 +425,46 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   if(!RegisterHeadMouseHotkey()){ExplainHeadMouse("Ctrl+Alt+H is already in use. Head Mouse stays off.");return;}
   if(headDial!=null&&headDial.IsOpen){headDial.Close();headDialLive=false;}
   if(macros.ToggleHeadMouse()){
-   if(savedCalib)macros.SetHeadMouseCalibration(savedRightMin,savedRightMax,savedPitchMin,savedPitchMax);
+   if(macros.AirPodsTracker)LoadGuide();
+   else{
+    LoadMouseRange();
+    if(savedCalib)macros.SetHeadMouseCalibration(savedRightMin,savedRightMax,savedPitchMin,savedPitchMax);
+   }
   }else UnregisterHeadMouseHotkey();
   SyncHeadMouseUi();}
+ string GuidePath {get{return Path.Combine(Application.StartupPath,"AirBridge.headmouse.desktop.txt");}}
+ void LoadGuide(){
+  try{
+   var lines=File.ReadAllLines(GuidePath);
+   if(lines.Length==2&&lines[0]==macros.LayoutKey&&macros.ApplyGuide(
+    Array.ConvertAll(lines[1].Split(','),v=>double.Parse(v,CultureInfo.InvariantCulture))))return;
+  }catch(IOException){}catch(UnauthorizedAccessException){}catch(FormatException){}catch(OverflowException){}
+  ExplainHeadMouse("Relative mode. Choose Calibrate Head Mouse to reach all screens.");
+ }
+ void GuideDesktop(){
+  if(macros.HeadMouseOn)macros.StopHeadMouseAndRecenter();
+  calibrating=true;SyncHeadMouseUi();
+  string layout=macros.LayoutKey;
+  using(var guide=new DesktopGuide()){
+   macros.GuideSample=guide.Sample;
+   try{
+    if(guide.ShowDialog()!=DialogResult.OK)return;
+    if(layout!=macros.LayoutKey||!macros.AirPodsTracker||!macros.ApplyGuide(guide.Values)){
+     MessageBox.Show("Calibration was not applied. Turn your head distinctly to both sides and look up and down. Retry with the tracker connected.","AirBridge");return;
+    }
+    try{
+     File.WriteAllLines(GuidePath,new[]{layout,string.Join(",",Array.ConvertAll(guide.Values,v=>v.ToString("R",CultureInfo.InvariantCulture)))});
+     ExplainHeadMouse("Desktop calibrated. Turn on Head Mouse from the tray.");
+    }catch(Exception){ExplainHeadMouse("Calibration could not be saved. Check folder permissions.");}
+   }finally{macros.GuideSample=null;calibrating=false;SyncHeadMouseUi();}
+  }
+ }
  void StartHeadMouseCalibration(){
   if(macros==null)return;
   if(calibrating)return;
   string why;
   if(!macros.CanStartHeadMouse(out why)){ExplainHeadMouse(why);return;}
+  if(macros.AirPodsTracker){GuideDesktop();return;}
   if(!macros.BeginHeadMouseCalibration()){ExplainHeadMouse("Calibration could not start.");return;}
   calibrating=true;SyncHeadMouseUi();
   ExplainHeadMouse("Look all around your screen now - left edge, right edge, top, bottom. The result arrives in a few seconds.");
@@ -413,7 +495,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   if(!string.IsNullOrEmpty(note))ExplainHeadMouse(note);}
  void SyncHeadMouseUi(){
   bool on=macros!=null&&macros.HeadMouseOn;
-  if(headMouseItem!=null){headMouseItem.Checked=on;headMouseItem.Text=on?"Head Mouse (on)":"Head Mouse (off)";}
+  if(headMouseItem!=null){headMouseItem.Enabled=!calibrating;headMouseItem.Checked=on;headMouseItem.Text=on?"Head Mouse (on)":"Head Mouse (off)";}
   if(calibrateItem!=null)calibrateItem.Enabled=!calibrating;
   ApplyTrayText();}
  void ApplyTrayText(){
@@ -534,7 +616,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.11.9")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.12.0")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

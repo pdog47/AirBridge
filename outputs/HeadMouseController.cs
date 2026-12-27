@@ -122,6 +122,22 @@ public sealed class HeadMouseController {
  }
 
  readonly HeadMouseMotion motion=new HeadMouseMotion();
+ public bool UseTurnAxis { set { motion.UseTurnAxis=value; } }
+ public bool SetGuide(double[] g){return motion.SetGuide(g);}
+ public CursorBounds[] Displays;
+ // Keep the filter in continuous desktop coordinates across monitor gaps.
+ // Only the actual Windows pointer is projected onto a visible pixel.
+ public static void Project(CursorBounds[] screens,ref int x,ref int y){
+  if(screens==null)return;
+  int bx=x,by=y;long best=long.MaxValue;
+  foreach(var b in screens){
+   int px=Math.Max(b.Left,Math.Min(x,b.Left+b.Width-1));
+   int py=Math.Max(b.Top,Math.Min(y,b.Top+b.Height-1));
+   long dx=px-x,dy=py-y,d=dx*dx+dy*dy;
+   if(d<best){best=d;bx=px;by=py;}
+  }
+  x=bx;y=by;
+ }
  readonly HeadMouseTilt tilt=new HeadMouseTilt();
  readonly ICursorSink sink;
  readonly List<Spot> history=new List<Spot>();
@@ -320,6 +336,10 @@ public sealed class HeadMouseController {
   motion.PushPacket(packet,nowMs,wpods,out dx,out dy);
   if (dx!=0||dy!=0) {
    int nx=curX+dx, ny=curY+dy;
+   if(motion.Absolute){
+    nx=motion.AbsoluteX;ny=motion.AbsoluteY;
+    Project(Displays,ref nx,ref ny);
+   }
    Clamp(ref nx,ref ny);
    if (SafeMove(nx,ny)) { curX=nx; curY=ny; }
   }

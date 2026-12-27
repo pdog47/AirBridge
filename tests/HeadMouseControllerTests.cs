@@ -16,6 +16,7 @@ class HeadMouseControllerTests {
   bad=0; checks=0;
   ContractAndReset();
   MovesAndBounds();
+  DesktopGuideTravel();
   FastLookCatchUp();
   CleanTiltOnce();
   PreTriggerTarget();
@@ -84,6 +85,23 @@ class HeadMouseControllerTests {
   EqInt(g.Downs,1,"fresh tilt after reset clicks once");
   EqInt(g.Ups,1,"fresh tilt up paired");
   Check(!g.Held&&g.StrayUps==0,"fresh tilt pairing clean");
+ }
+
+ static void DesktopGuideTravel(){
+  var f=new FakeSink(960,540,new CursorBounds(-2160,-2033,5446,3753));
+  var c=new HeadMouseController(f){UseTurnAxis=true};
+  c.Displays=new[]{new CursorBounds(-2160,-2033,1440,2560),new CursorBounds(0,0,1920,1080),
+   new CursorBounds(1920,290,1366,768),new CursorBounds(621,1080,960,640)};
+  Check(!c.SetGuide(new double[]{0,0,3,20,10,-10,960,540}),"reject same-side sweep");
+  Check(c.SetGuide(new double[]{0,0,-40,20,30,-12,960,540}),"asymmetric guide");
+  Start(c,true);
+  long t=40;
+  foreach(var point in new[]{new[]{-40,2,-2160},new[]{20,0,3285},new[]{0,0,960}}){
+   for(int i=0;i<40;i++){Push(c,-point[0],point[1],0,t,true);t+=20;}
+   EqInt(f.X,point[2],"cross monitor gaps and reach target");
+  }
+  EqInt(f.Y,540,"primary center restored");
+  EqInt(f.Downs,0,"desktop sweep sends no click");
  }
 
  static void MovesAndBounds() {

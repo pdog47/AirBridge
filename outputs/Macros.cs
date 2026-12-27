@@ -216,6 +216,22 @@ partial class Macros:Form {
  // headMouseLock. PushPacket only runs while headMouseOn, with the monotonic
  // Stopwatch stamp and the same WPods flag the dial and gestures use.
  HeadMouseController headMouse;
+ string activeProfile;
+ string activeLayout;
+ public Action<double,double> GuideSample;
+ public bool AirPodsTracker {get{return HeadMouseWpods;}}
+ public string LayoutKey {
+  get{return SystemInformation.VirtualScreen.ToString()+Screen.PrimaryScreen.Bounds.ToString()+
+    string.Join("|",Array.ConvertAll(Screen.AllScreens,s=>s.Bounds.ToString()));}
+ }
+ public bool ApplyGuide(double[] g){PrepareHeadMouse();return headMouse.SetGuide(g);}
+ void PrepareHeadMouse(){
+  if(headMouse!=null&&activeProfile==MouseProfile&&activeLayout==LayoutKey)return;
+  activeLayout=LayoutKey;
+  activeProfile=MouseProfile;
+  headMouse=new HeadMouseController{UseTurnAxis=HeadMouseWpods};
+  headMouse.Displays=Array.ConvertAll(Screen.AllScreens,s=>new CursorBounds(s.Bounds.X,s.Bounds.Y,s.Bounds.Width,s.Bounds.Height));
+ }
  readonly object headMouseLock=new object();
  bool headMouseOn,headMouseWpods,headMouseCalibrating;
 #if AIRBRIDGE_TEST
@@ -235,7 +251,7 @@ partial class Macros:Form {
  var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
  bool DisableHeadMouse(string note,bool notify){
  if(!headMouseOn)return false;
- headMouseOn=false;ResetMotion();gate.Release();
+ headMouseOn=false;timer.Interval=30;ResetMotion();gate.Release();
  if(notify)NotifyHeadMouse(false,note);
  return true;}
  public bool ToggleHeadMouse(){
@@ -246,8 +262,10 @@ partial class Macros:Form {
  if(armHotkey==null||!armHotkey()){NotifyHeadMouse(false,"Ctrl+Alt+H is already in use. Head Mouse stays off.");return false;}
  ResetMotion();gate.Release();
  lock(headMouseLock){
-  if(headMouse==null)headMouse=new HeadMouseController();
+  PrepareHeadMouse();
   headMouse.Reset();ApplyHeadMouseScale();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
+ // Poll faster than the 20 ms tracker period while steering.
+ timer.Interval=10;
  NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
@@ -257,6 +275,7 @@ partial class Macros:Form {
  DisableHeadMouse("Head Mouse stopped.",true);}
  public void StopHeadMouseQuiet(){
  headMouseOn=false;
+ timer.Interval=30;
  try{lock(headMouseLock){headMouseCalibrating=false;if(headMouse!=null)headMouse.Reset();}}catch{}
  try{gate.Release();}catch{}}
  // Calibration. Begin opens a capture window; with Head Mouse on, steering keeps
@@ -267,7 +286,7 @@ partial class Macros:Form {
  public bool BeginHeadMouseCalibration(){
  lock(headMouseLock){
   if(headMouseCalibrating)return false;
-  if(headMouse==null)headMouse=new HeadMouseController();
+  PrepareHeadMouse();
   ApplyHeadMouseScale();
   headMouseCalibrating=true;
   headMouse.BeginCalibration();
@@ -279,6 +298,7 @@ partial class Macros:Form {
   lock(headMouseLock){if(headMouse!=null)headMouse.SetRangeScale((double)gazeScale.Value/100.0);}}
  public bool EndHeadMouseCalibration(){
  lock(headMouseLock){
+  if(!headMouseCalibrating||activeProfile!=MouseProfile){headMouseCalibrating=false;return false;}
   headMouseCalibrating=false;
   if(headMouse==null)return false;
   return headMouse.EndCalibration();}}
@@ -292,6 +312,7 @@ partial class Macros:Form {
  lock(headMouseLock){if(headMouse!=null)headMouse.SetCalibration(rightMin,rightMax,pitchMin,pitchMax);}}
  public bool CanStartHeadMouse(out string why){
  why=null;
+ if(GuideSample!=null){why="Finish calibration first.";return false;}
  if(IsDisposed){why="Head Mouse is unavailable.";return false;}
  if(testing){why="Simulated motion only. Stop the simulation first.";return false;}
  if(until!=0){why="Finish the desk test first.";return false;}
@@ -393,6 +414,10 @@ partial class Macros:Form {
 #if AIRBRIDGE_TEST
   appliedCount++;appliedPacket=raw;
 #endif
+  if(GuideSample!=null){
+   if(HeadMouseWpods&&!testing&&until==0)GuideSample(pose[2]-pose[0],pose[1]);
+   return;
+  }
   if(OfferHeadMouse(raw,stamp))return;
   OfferMotion(pose[0],pose[1],pose[2],stamp);}
  void Poll(){

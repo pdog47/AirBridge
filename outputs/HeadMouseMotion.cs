@@ -2,7 +2,7 @@ using System;
 
 // Head mouse. Turns tracker angles into Windows pointer motion in pixels.
 // Inputs are raw tracker degrees (packet offsets 24, 32, 40): yaw, pitch, roll.
-// WPods left is yaw+roll, other sources -roll; positive is left. Right is -left.
+// The Pro 3 turn axis is yaw-roll. Tilt still uses yaw+roll for clicks.
 // Camera trackers keep roll near zero and use yaw for left/right; the app
 // copies yaw into the roll slot before decoding, so roll-mode decode
 // (left = -roll = -yaw, right = yaw) makes camera yaw steer left/right.
@@ -28,7 +28,7 @@ using System;
 // [0,1]; the target is screenLeft + norm * (screenWidth - 1), and the same for pitch
 // against the height (rising pitch = up). The pointer chases the target with a
 // first-order lag (PosSmoothMs) so it glides instead of jumping, capped at
-// AbsoluteMaxPxPerSec so a fresh enable cannot fling it across the screen, and
+// a screen-scaled speed so a fresh enable cannot fling it across the screen, and
 // the target holds while it moves less than PosDeadZonePx, which keeps resting
 // jitter off the pointer. The lag is on position, not movement, so when the
 // head stops the pointer stops: there is no tail and no flying. Seed(x,y) pins
@@ -64,8 +64,12 @@ using System;
 // next enable. Invalid packets are ignored.
 class HeadMouseMotion {
  public const double DeadZoneDeg=0.5, PixelsPerDeg=10, SmoothMs=45, MaxPixelsPerSec=900, MaxOwedPx=1800;
+ public bool UseTurnAxis;
+ double Left(double yaw,double roll,bool wpods) {
+  return wpods ? (UseTurnAxis ? yaw-roll : yaw+roll) : -roll;
+ }
  public const long StaleMs=500;
- public const double PosSmoothMs=20, PosDeadZonePx=4, AbsoluteMaxPxPerSec=3500;
+ public const double PosSmoothMs=20, PosDeadZonePx=4, MinSpeedLimit=3500, SpansPerSecond=4;
  public const int MinCalSamples=40;
  public const double MinRightSpanDeg=10, MinPitchSpanDeg=8;
 
@@ -81,6 +85,25 @@ class HeadMouseMotion {
  bool seeded, absNeutral;
  double posX, posY, targetX, targetY;
  int roundX, roundY;
+ double[] guide;
+ public int AbsoluteX {get{return roundX;}}
+ public int AbsoluteY {get{return roundY;}}
+ public bool Absolute {get{return hasRange&&seeded&&screenW>0&&screenH>0;}}
+ // Center turn, center pitch, left, right, top, bottom, primary center X/Y.
+ public bool SetGuide(double[] g) {
+  if(g==null||g.Length!=8)return false;
+  for(int i=0;i<8;i++)if(double.IsNaN(g[i])||double.IsInfinity(g[i])||(i<6&&Bad(g[i])))return false;
+  if(!Straddles(g[0],g[2],g[3])||!Straddles(g[1],g[4],g[5]))return false;
+  if(g[6]<screenLeft||g[6]>=screenLeft+screenW||g[7]<screenTop||g[7]>=screenTop+screenH)return false;
+  guide=(double[])g.Clone();hasRange=true;Reset();return true;
+ }
+ static bool Straddles(double c,double a,double b) {
+  return (a-c)*(b-c)<0&&Math.Min(Math.Abs(a-c),Math.Abs(b-c))>=2;
+ }
+ double MapAxis(double v,double c,double a,double b,double lo,double mid,double hi) {
+  double d=(v-c)/rangeScale;
+  return d*(a-c)>0 ? mid+(lo-mid)*Math.Min(1,d/(a-c)) : mid+(hi-mid)*Math.Min(1,d/(b-c));
+ }
 
  public bool HasCalibration { get { return hasRange; } }
 
@@ -125,6 +148,7 @@ class HeadMouseMotion {
   double spanRight=calMaxRight-calMinRight, spanPitch=calMaxPitch-calMinPitch;
   if (spanRight<MinRightSpanDeg||spanPitch<MinPitchSpanDeg) return false;
   rangeMinRight=calMinRight; rangeMaxRight=calMaxRight;
+  guide=null;
   rangeMinPitch=calMinPitch; rangeMaxPitch=calMaxPitch;
   hasRange=true;
   return true;
@@ -143,6 +167,7 @@ class HeadMouseMotion {
   double spanRight=rightMax-rightMin, spanPitch=pitchMax-pitchMin;
   if (spanRight<5||spanRight>360||spanPitch<5||spanPitch>360) return;
   rangeMinRight=rightMin; rangeMaxRight=rightMax;
+  guide=null;
   rangeMinPitch=pitchMin; rangeMaxPitch=pitchMax;
   hasRange=true;
  }
@@ -167,7 +192,7 @@ class HeadMouseMotion {
  public bool Update(double yawDeg, double pitchDeg, double rollDeg, long nowMs, bool wpods, out int dx, out int dy) {
   dx=dy=0;
   if (Bad(yawDeg)||Bad(pitchDeg)||Bad(rollDeg)) { Reset(); return false; }
-  double left=wpods?yawDeg+rollDeg:-rollDeg;
+  double left=Left(yawDeg,rollDeg,wpods);
   if (Bad(left)) { Reset(); return false; }
   double right=-left, up=pitchDeg;
 
@@ -226,7 +251,7 @@ class HeadMouseMotion {
   if (packet==null||packet.Length!=48) return;
   double yaw=BitConverter.ToDouble(packet,24), pitch=BitConverter.ToDouble(packet,32), roll=BitConverter.ToDouble(packet,40);
   if (Bad(yaw)||Bad(pitch)||Bad(roll)) return;
-  double left=wpods?yaw+roll:-roll;
+  double left=Left(yaw,roll,wpods);
   if (Bad(left)) return;
   Track(Wrap180(-left),pitch);
  }
@@ -252,18 +277,25 @@ class HeadMouseMotion {
   // Chin up (rising pitch) is pointer up, so the pitch norm is inverted.
   double pC=(rangeMinPitch+rangeMaxPitch)/2.0, pHalf=(rangeMaxPitch-rangeMinPitch)/2.0*rangeScale;
   double ty=screenTop+(1.0-Norm(up,pC-pHalf,pC+pHalf))*(screenH-1);
+  if(guide!=null){
+   tx=MapAxis(Wrap180(right),guide[0],guide[2],guide[3],screenLeft,guide[6],screenLeft+screenW-1);
+   ty=MapAxis(up,guide[1],guide[4],guide[5],screenTop,guide[7],screenTop+screenH-1);
+  }
   // The dead zone holds the target against resting jitter; the lag below keeps
   // gliding toward the held target every sample, so the pointer always reaches
   // it and then rests (steps shrink to zero, which is the anti-tail property).
-  if (Math.Abs(tx-targetX)>PosDeadZonePx||Math.Abs(ty-targetY)>PosDeadZonePx) {
-   targetX=tx; targetY=ty;
-  }
+  // Motion on one axis must not admit noise on the other.
+  if (Math.Abs(tx-targetX)>PosDeadZonePx||tx==screenLeft||tx==screenLeft+screenW-1) targetX=tx;
+  if (Math.Abs(ty-targetY)>PosDeadZonePx||ty==screenTop||ty==screenTop+screenH-1) targetY=ty;
 
   double alpha=1.0-Math.Exp(-elapsed/PosSmoothMs);
   double stepX=(targetX-posX)*alpha, stepY=(targetY-posY)*alpha;
-  double cap=AbsoluteMaxPxPerSec*elapsed/1000.0;
-  if (stepX>cap) stepX=cap; else if (stepX<-cap) stepX=-cap;
-  if (stepY>cap) stepY=cap; else if (stepY<-cap) stepY=-cap;
+  // Scale travel time to each dimension. Limit catch-up after a delayed frame.
+  double seconds=Math.Min(elapsed,40)/1000.0;
+  double capX=Math.Max(MinSpeedLimit,screenW*SpansPerSecond)*seconds;
+  double capY=Math.Max(MinSpeedLimit,screenH*SpansPerSecond)*seconds;
+  stepX=Math.Max(-capX,Math.Min(capX,stepX));
+  stepY=Math.Max(-capY,Math.Min(capY,stepY));
   posX+=stepX; posY+=stepY;
   int nx=Round(posX), ny=Round(posY);
   dx=nx-roundX; dy=ny-roundY;

@@ -6,7 +6,7 @@ using System;
 //
 // Sign and units. Yaw, pitch and roll are raw tracker degrees (packet offsets 24,
 // 32, 40). On live WPods hardware pitch rises when the chin lifts (positive is
-// up), and the horizontal axis is the same one HeadMouseMotion uses:
+// up). Click detection keeps the tilt axis even when turns steer the cursor:
 //   right = -(wpods ? yaw + roll : -roll)
 // Positive right is pointer-right, so a right tilt (roll to the right on WPods,
 // or a right yaw) moves the right axis up. Pitch is the quiet axis here.

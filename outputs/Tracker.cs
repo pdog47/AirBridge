@@ -17,12 +17,17 @@ partial class Macros {
  // Head Mouse is affected; gestures and Head Dial keep the raw stream.
  bool CameraMode {get{return camera!=null&&camera.Checked;}}
  bool HeadMouseWpods {get{return bridge!=null&&wpods.Checked&&!CameraMode;}}
+ public string MouseProfile {get{return HeadMouseWpods?"airpods-turn":CameraMode?"camera":"roll";}}
  Button AddBtn(string text,int x,int width,Action click){
  var button=new Button{Text=text,Bounds=new Rectangle(x,653,width,35),BackColor=Color.White,FlatStyle=FlatStyle.Flat};
  button.Click+=(s,e)=>click();Controls.Add(button);return button;}
  void SetupTracker(){
  wpods=Toggle("Use WPods service",24,694,185);wpods.Checked=true;
  camera=Toggle("Camera tracker (yaw)",24,730,185);camera.Checked=false;
+ camera.CheckedChanged+=(s,e)=>{
+  DisableHeadMouse("Head Mouse stopped because the tracker changed.",true);
+  ResetHeadMouse();
+ };
  Caption("Gaze range",216,730,110,30,10);
  gazeScale=new NumericUpDown{Minimum=10,Maximum=100,Value=loadedGaze,Bounds=new Rectangle(322,730,64,28)};Controls.Add(gazeScale);
  Caption("percent of your calibrated sweep; lower = less neck to cross the screen",396,730,262,32,9);
@@ -67,6 +72,7 @@ partial class Macros {
  testing=simulation;detected=false;ResetMotion();arm.Checked=false;arm.Enabled=!simulation;
  listen.Checked=true;if(socket==null){info.Text="UDP 4242 is unavailable.";return;}
  listen.Enabled=false;
+ camera.Checked=false;camera.Enabled=false;
  bridge=OpenTracker(simulation?"airbridge-test":"bridge --host 127.0.0.1 --port 4242"+(wpods.Checked?" --start-format devmotion6":""));
  bridge.BeginOutputReadLine();bridge.BeginErrorReadLine();
  start.Text="Stop tracker";start.Enabled=!simulation;
@@ -79,7 +85,7 @@ partial class Macros {
  finally{
  if(bridge!=null){bridge.Dispose();bridge=null;if(!IsDisposed){arm.Checked=false;listen.Checked=wasListening;ResetMotion();}}
  testing=false;
- if(!IsDisposed){wpods.Enabled=arm.Enabled=listen.Enabled=check.Enabled=start.Enabled=demo.Enabled=true;start.Text="Start tracker";}
+ if(!IsDisposed){camera.Enabled=wpods.Enabled=arm.Enabled=listen.Enabled=check.Enabled=start.Enabled=demo.Enabled=true;start.Text="Start tracker";}
  }
  }
 }
