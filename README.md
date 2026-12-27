@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.11.8
+
+Install and restart got hardened. The old copy now exits hard once the update helper has the replacement in hand, so a form that refuses to close can no longer make the helper wait out its 45 seconds and leave the old version running. And any failure a past update left behind now shows in a message box on the next launch, with the error also written under LocalAppData when the install folder refuses writes (for example controlled folder access on Downloads). Install this one by hand one last time; from here the button either works or tells you exactly why it did not.
+
 ## Release 0.11.7
 
 The camera tracker's left and right were mirrored on the test webcam: OpenTrack's face tracker reports a right turn as positive yaw, opposite to the AirPods convention, so looking left moved the pointer right. Camera tracker (yaw) now flips that, and the pointer follows your nose. If another camera tracker ever comes out inverted, invert yaw in OpenTrack's Mapping window instead.

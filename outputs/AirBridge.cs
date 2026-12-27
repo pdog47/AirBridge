@@ -243,6 +243,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  SetProcessDPIAware();Application.EnableVisualStyles();Environment.Exit(Probe());
 #else
  if(UpdateInstaller.HandleHelper(Environment.GetCommandLineArgs()))return;
+ UpdateInstaller.ShowPendingError();
  UpdateInstaller.Quiesce=QuiesceForUpdate;
  using(var single=new System.Threading.Mutex(false,"Local\\AirBridgeTray",out created)){
  if(!created)return;
@@ -533,7 +534,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.11.7")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.11.8")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

@@ -1,4 +1,4 @@
-﻿# AirBridge 0.11.7 for Windows 11 x64
+﻿# AirBridge 0.11.8 for Windows 11 x64
 
 ## Head Mouse
 
@@ -67,11 +67,11 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.11.7 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.11.8 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 
-On 0.10.0 and later, Check for updates offers Install and restart for a newer official build. Install takes the release asset named `AirBridge.exe`. It continues only when that file's SHA256 matches the digest GitHub publishes, and the file is an AirBridge assembly at that version. It then replaces this copy and starts it again. A second asset, including `AirBridge-Tracker.zip`, is not installed. Two files both named `AirBridge.exe`, a digest mismatch, or a non-HTTPS link is refused. The optional tracker zip is a separate download. Extract it beside `AirBridge.exe`.
+On 0.10.0 and later, Check for updates offers Install and restart for a newer official build. Install takes the release asset named `AirBridge.exe`. It continues only when that file's SHA256 matches the digest GitHub publishes, and the file is an AirBridge assembly at that version. It then replaces this copy and starts it again. A second asset, including `AirBridge-Tracker.zip`, is not installed. Two files both named `AirBridge.exe`, a digest mismatch, or a non-HTTPS link is refused. The optional tracker zip is a separate download. Extract it beside `AirBridge.exe`. If an update fails, the reason is shown in a message box the next time AirBridge starts; the same text is written to `AirBridge.update.error` beside the exe, or under LocalAppData when the install folder refuses writes.
 
 When the release lists more than one file, the update window does not fill a direct download link. Open the release page for the tracker zip. Install and restart still uses `AirBridge.exe`.
 

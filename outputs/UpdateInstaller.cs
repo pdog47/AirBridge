@@ -41,11 +41,27 @@ static class UpdateInstaller {
  public static string ReadError() {
   try {
    string path = Path.Combine(Path.GetDirectoryName(CurrentExePath()), ErrorName);
-   if (!File.Exists(path)) return null;
+   if (!File.Exists(path)) {
+    string alt = Path.Combine(RealRoot(), "update.error");
+    if (!File.Exists(alt)) return null;
+    path = alt;
+   }
    string text = File.ReadAllText(path).Trim();
    if (text.Length == 0) return null;
    return text.Length > 500 ? text.Substring(0, 500) : text;
   } catch (Exception) { return null; }
+ }
+ // Shows and clears any error a past update left behind. Called once on
+ // startup so a failed install explains itself instead of silently keeping
+ // the old copy. The helper writes beside the exe first and falls back to
+ // LocalAppData when the install folder refuses writes.
+ public static void ShowPendingError() {
+  string message = ReadError();
+  if (string.IsNullOrEmpty(message)) return;
+  try { MessageBox.Show(message, "AirBridge update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+  catch (Exception) {}
+  try { ClearError(Path.GetDirectoryName(CurrentExePath())); } catch (Exception) {}
+  try { ClearOwned(RealRoot()); } catch (Exception) {}
  }
  public static void StopBundledTracker() {
   try { StopTrackerUnder(Path.GetDirectoryName(CurrentExePath())); }
@@ -750,8 +766,9 @@ static class UpdateInstaller {
   if ((attr & FileAttributes.ReadOnly) != 0) File.SetAttributes(path, attr & ~FileAttributes.ReadOnly);
  }
  static void WriteError(string dir, string message) {
-  try { File.WriteAllText(Path.Combine(dir, ErrorName), Clean(message), Utf8); }
+  try { File.WriteAllText(Path.Combine(dir, ErrorName), Clean(message), Utf8); return; }
   catch (Exception) {}
+  WriteOwned(RealRoot(), message);
  }
  static void WriteOwned(string root, string message) {
   try {
@@ -835,18 +852,18 @@ static class UpdateInstaller {
    File.Copy(exit0, Path.Combine(hashed, InstallName), true);
    string good = Path.Combine(hashed, InstallName);
    string digest = HashFile(good);
-   try { Validate(good, "sha256:" + digest.ToUpperInvariant(), "0.11.7", good); Miss(ref bad, "same path"); }
+   try { Validate(good, "sha256:" + digest.ToUpperInvariant(), "0.11.8", good); Miss(ref bad, "same path"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, digest, "0.11.7", Path.Combine(hashed, "other.exe")); Miss(ref bad, "current name"); }
+   try { Validate(good, digest, "0.11.8", Path.Combine(hashed, "other.exe")); Miss(ref bad, "current name"); }
    catch (InvalidOperationException) {}
    File.Copy(exit0, Path.Combine(hashed, "Preferences.txt"), true);
-   try { Validate(Path.Combine(hashed, "Preferences.txt"), HashFile(Path.Combine(hashed, "Preferences.txt")), "0.11.7", good); Miss(ref bad, "prefs source"); }
+   try { Validate(Path.Combine(hashed, "Preferences.txt"), HashFile(Path.Combine(hashed, "Preferences.txt")), "0.11.8", good); Miss(ref bad, "prefs source"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, new string('a', 64), "0.11.7", good); Miss(ref bad, "mismatch"); }
+   try { Validate(good, new string('a', 64), "0.11.8", good); Miss(ref bad, "mismatch"); }
    catch (InvalidOperationException) {}
    try { Validate(good, digest, "0.11.1\\calc", good); Miss(ref bad, "version"); }
    catch (InvalidOperationException) {}
-   try { Validate(good, "1234", "0.11.7", good); Miss(ref bad, "short hash"); }
+   try { Validate(good, "1234", "0.11.8", good); Miss(ref bad, "short hash"); }
    catch (InvalidOperationException) {}
    if (Parse("1\n0\n0\n0\n0.11.1\n" + digest + "\n" + good + "\n" + good) != null) Miss(ref bad, "v1 pending");
    string other = Path.Combine(work, "other");
@@ -990,7 +1007,7 @@ static class UpdateInstaller {
   job.Pid = pid;
   job.Started = 0;
   job.Stay = stay;
-  job.Version = "0.11.7";
+  job.Version = "0.11.8";
   job.Hash = hash;
   job.Source = Path.GetFullPath(source);
   job.Target = Path.GetFullPath(target);
@@ -1267,7 +1284,7 @@ static class UpdateInstaller {
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_ROOT"] = root;
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_SOURCE_EXE"] = source;
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_HASH"] = hash;
-  psi.EnvironmentVariables["AIRBRIDGE_UPDATE_VERSION"] = "0.11.7";
+  psi.EnvironmentVariables["AIRBRIDGE_UPDATE_VERSION"] = "0.11.8";
   psi.EnvironmentVariables["AIRBRIDGE_UPDATE_HOST"] = "1";
   if (!string.IsNullOrEmpty(tamper)) psi.EnvironmentVariables["AIRBRIDGE_UPDATE_TAMPER"] = tamper;
   if (!string.IsNullOrEmpty(other)) psi.EnvironmentVariables["AIRBRIDGE_UPDATE_OTHER"] = other;
