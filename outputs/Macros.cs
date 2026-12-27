@@ -140,7 +140,7 @@ partial class Macros:Form {
  try{if(File.Exists(path)){var data=File.ReadAllLines(path);
  int loaded=data.Length>=19?8:Math.Min(6,data.Length/2);
  for(int i=0;i<loaded;i++){shortcut[i]=(Keys)int.Parse(data[2*i+1]);pick[i].SelectedIndex=int.Parse(data[2*i]);}
- int meta=loaded*2;angle.Value=int.Parse(data[meta]);reconnect.Checked=bool.Parse(data[meta+1]);if(data.Length>meta+2)hold.SelectedIndex=int.Parse(data[meta+2]);}}catch{last.Text="Could not read all preferences.";}
+ int meta=loaded*2;angle.Value=int.Parse(data[meta]);reconnect.Checked=bool.Parse(data[meta+1]);if(data.Length>meta+2)hold.SelectedIndex=int.Parse(data[meta+2]);if(data.Length>meta+3)loadedGaze=int.Parse(data[meta+3]);}}catch{last.Text="Could not read all preferences.";}
  Ready=true;angle.ValueChanged+=(s,e)=>Save();reconnect.CheckedChanged+=(s,e)=>Save();
  SetupTracker();using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  timer.Tick+=(s,e)=>Poll();timer.Start();
@@ -204,7 +204,7 @@ partial class Macros:Form {
  for(int i=0;i<4;i++)if(box[i].Checked)next|=bits[i];
  shortcut[k]=next;if(pick[k].SelectedIndex!=8)pick[k].SelectedIndex=8;else boxes[k].Text=ShortcutText(next);Save();}
  static bool Extended(byte vk){return vk>=0x21&&vk<=0x28||vk==0x2D||vk==0x2E||vk==0x5B||vk==0x5C||vk==0x6F;}
- void Save(){if(!Ready)return;try{var data=new string[GestureCount*2+3];for(int i=0;i<GestureCount;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[GestureCount*2]=angle.Value.ToString();data[GestureCount*2+1]=reconnect.Checked.ToString();data[GestureCount*2+2]=hold.SelectedIndex.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
+ void Save(){if(!Ready)return;try{var data=new string[GestureCount*2+4];for(int i=0;i<GestureCount;i++){data[2*i]=pick[i].SelectedIndex.ToString();data[2*i+1]=((int)shortcut[i]).ToString();}data[GestureCount*2]=angle.Value.ToString();data[GestureCount*2+1]=reconnect.Checked.ToString();data[GestureCount*2+2]=hold.SelectedIndex.ToString();data[GestureCount*2+3]=gazeScale.Value.ToString();File.WriteAllLines(path,data);}catch{last.Text="Preferences could not be saved.";}}
  public bool routed;
  public bool OwnWear{get{return arm.Checked&&(pick[4].SelectedIndex!=0||pick[5].SelectedIndex!=0);}}
  public void Wear(int n){
@@ -247,7 +247,7 @@ partial class Macros:Form {
  ResetMotion();gate.Release();
  lock(headMouseLock){
   if(headMouse==null)headMouse=new HeadMouseController();
-  headMouse.Reset();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
+  headMouse.Reset();ApplyHeadMouseScale();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
  NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
@@ -268,9 +268,15 @@ partial class Macros:Form {
  lock(headMouseLock){
   if(headMouseCalibrating)return false;
   if(headMouse==null)headMouse=new HeadMouseController();
+  ApplyHeadMouseScale();
   headMouseCalibrating=true;
   headMouse.BeginCalibration();
   return true;}}
+ // Pushes the gaze range preference into the controller while it exists; a no-op
+ // until then. Called on creation, on arming, and when the control changes.
+ void ApplyHeadMouseScale(){
+  if(gazeScale==null)return;
+  lock(headMouseLock){if(headMouse!=null)headMouse.SetRangeScale((double)gazeScale.Value/100.0);}}
  public bool EndHeadMouseCalibration(){
  lock(headMouseLock){
   headMouseCalibrating=false;

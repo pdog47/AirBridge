@@ -20,8 +20,10 @@ using System;
 //
 // With a stored range and a screen span, steering is absolute: the calibrated
 // head frame maps onto the screen, so looking at a screen position puts the
-// pointer there. norm(angle) is the position inside the range clamped to [0,1];
-// the target is screenLeft + norm * (screenWidth - 1), and the same for pitch
+// pointer there. The central rangeScale share of the frame maps onto the
+// screen (see SetRangeScale), so a smaller scale puts the whole screen on
+// less neck travel. norm(angle) is the position inside the range clamped to
+// [0,1]; the target is screenLeft + norm * (screenWidth - 1), and the same for pitch
 // against the height (rising pitch = up). The pointer chases the target with a
 // first-order lag (PosSmoothMs) so it glides instead of jumping, capped at
 // AbsoluteMaxPxPerSec so a fresh enable cannot fling it across the screen, and
@@ -71,6 +73,7 @@ class HeadMouseMotion {
  bool capturing, hasRange;
  double calMinRight, calMaxRight, calMinPitch, calMaxPitch;
  double rangeMinRight, rangeMaxRight, rangeMinPitch, rangeMaxPitch;
+ double rangeScale=1.0;
  long calSamples;
  int screenW, screenH, screenLeft, screenTop;
  bool seeded, absNeutral;
@@ -143,6 +146,15 @@ class HeadMouseMotion {
  }
 
  public void SetScreenSpan(int widthPx, int heightPx) { SetScreenSpan(0,0,widthPx,heightPx); }
+
+ // Gaze range: the share of the calibrated sweep that maps onto the screen.
+ // 1.0 uses the whole captured range; 0.5 puts the whole screen on the central
+ // half, so less neck crosses it. Out-of-range values are ignored and Reset
+ // keeps the scale, because it is a preference, not calibration state.
+ public void SetRangeScale(double scale) {
+  if (scale<0.1||scale>1.0||double.IsNaN(scale)) return;
+  rangeScale=scale;
+ }
 
  public void SetScreenSpan(int left, int top, int widthPx, int heightPx) {
   if (widthPx<=0||heightPx<=0) return;
@@ -231,9 +243,13 @@ class HeadMouseMotion {
   long elapsed=nowMs-lastMs;
   lastMs=nowMs;
 
-  double tx=screenLeft+Norm(Wrap180(right),rangeMinRight,rangeMaxRight)*(screenW-1);
+  // The effective window is the central rangeScale share of the captured
+  // range, so a smaller scale puts the whole screen on less neck travel.
+  double rC=(rangeMinRight+rangeMaxRight)/2.0, rHalf=(rangeMaxRight-rangeMinRight)/2.0*rangeScale;
+  double tx=screenLeft+Norm(Wrap180(right),rC-rHalf,rC+rHalf)*(screenW-1);
   // Chin up (rising pitch) is pointer up, so the pitch norm is inverted.
-  double ty=screenTop+(1.0-Norm(up,rangeMinPitch,rangeMaxPitch))*(screenH-1);
+  double pC=(rangeMinPitch+rangeMaxPitch)/2.0, pHalf=(rangeMaxPitch-rangeMinPitch)/2.0*rangeScale;
+  double ty=screenTop+(1.0-Norm(up,pC-pHalf,pC+pHalf))*(screenH-1);
   // The dead zone holds the target against resting jitter; the lag below keeps
   // gliding toward the held target every sample, so the pointer always reaches
   // it and then rests (steps shrink to zero, which is the anti-tail property).

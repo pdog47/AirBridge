@@ -1,4 +1,4 @@
-﻿# AirBridge 0.11.5 for Windows 11 x64
+﻿# AirBridge 0.11.6 for Windows 11 x64
 
 ## Head Mouse
 
@@ -6,7 +6,7 @@ Head Mouse moves the Windows pointer with your head. Hold Space to freeze the po
 
 Before turning it on, have a tracker sending OpenTrack data to 127.0.0.1 port 4242, the same stream Head Dial uses. In Gestures & macros, use Start tracker, or turn on Local head tracker and leave another sender running. Enable live macros can stay off. Head Mouse turns on Local head tracker by itself when needed. It will not start while port 4242 is closed, no tracker samples have arrived in the last half second, Head Dial is open, a simulated or desk test is running, or Ctrl+Alt+H is already in use.
 
-To enable, face forward, then right-click the tray icon and choose Head Mouse (off). It changes to Head Mouse (on), and the tray text adds Head Mouse on. Calibrate first: with a saved range, steering is absolute, so where you look inside your calibrated frame is where the pointer goes. The pointer glides there and stops; there is no momentum and no tail. Without a calibration, steering is relative: the first sample after enabling is neutral and moving your head from that resting pose pushes the pointer, like a trackpad. Left and right follow yaw plus roll with WPods, or roll only with another OpenTrack sender. Look up to move the pointer up and look down to move it down; up and down follow pitch. To recenter while Head Mouse stays on, use Recenter in Gestures & macros, or turn Head Mouse off and on again while facing forward. Ctrl+Alt+H stops Head Mouse. When Head Mouse is already off, Ctrl+Alt+H does nothing and does not reset gestures or the hold. If another program owns Ctrl+Alt+H, Head Mouse stays off and AirBridge says so.
+To enable, face forward, then right-click the tray icon and choose Head Mouse (off). It changes to Head Mouse (on), and the tray text adds Head Mouse on. Calibrate first: with a saved range, steering is absolute, so where you look inside your calibrated frame is where the pointer goes. The pointer glides there and stops; there is no momentum and no tail. The Gaze range control in Gestures & macros sets how much of your calibrated sweep maps onto the screen: 100% uses the whole captured range, and lower values (say 50%) put the whole screen on half the neck travel, so the pointer keeps up with natural eye-head movement instead of craning. The setting is saved with your preferences. Recalibrating by looking only at the screen corners, not your full neck sweep, tightens the range the same way. Without a calibration, steering is relative: the first sample after enabling is neutral and moving your head from that resting pose pushes the pointer, like a trackpad. Left and right follow yaw plus roll with WPods, or roll only with another OpenTrack sender. Look up to move the pointer up and look down to move it down; up and down follow pitch. To recenter while Head Mouse stays on, use Recenter in Gestures & macros, or turn Head Mouse off and on again while facing forward. Ctrl+Alt+H stops Head Mouse. When Head Mouse is already off, Ctrl+Alt+H does nothing and does not reset gestures or the hold. If another program owns Ctrl+Alt+H, Head Mouse stays off and AirBridge says so.
 
 Hold Space to freeze the pointer and get ready to click. The pointer holds its point; if a quick right swing already slipped the pointer, it steps back to where the pointer was before that swing. With Space held, a right head tilt and back sends one left click at the held point. Another tilt can click again once the detector resets. Release Space to steer again. Any tilt still in progress on release is cancelled and does not click, and steering resumes from where your head rests then without a jump. Space is read as a normal key, so the program you are typing in still receives it.
 
@@ -67,7 +67,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.11.5 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.11.6 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

@@ -179,6 +179,8 @@ public sealed class HeadMouseController {
 
  public void SetScreenSpan(int widthPx, int heightPx) { motion.SetScreenSpan(widthPx,heightPx); }
 
+ public void SetRangeScale(double scale) { motion.SetRangeScale(scale); }
+
  public void BeginCalibration() { motion.BeginCalibration(); }
 
  public bool EndCalibration() { return motion.EndCalibration(); }

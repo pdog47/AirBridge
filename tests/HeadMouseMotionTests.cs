@@ -26,6 +26,7 @@ class HeadMouseMotionTests {
   CalibrationFailure();
   CalibrationValidation();
   CalibratedSteering();
+  RangeScale();
   CalibrationSurvives();
   ObserveOnlyCalibration();
   if (bad==0) Console.WriteLine("PASS "+checks);
@@ -693,6 +694,53 @@ class HeadMouseMotionTests {
    if (a!=b||dx1!=dx2||dy1!=dy2) same=false;
   }
   Check(same, "invalid screen span falls back to plain relative steering");
+ }
+
+ // Gaze range scale: the central share of the calibrated range that maps onto
+ // the screen. Half the scale means half the neck travel crosses the screen.
+ static void RangeScale() {
+  int dx, dy;
+  HeadMouseMotion m=Calib();
+  m.SetRangeScale(0.5);
+  m.Seed(100,100);
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
+  No(dx, dy, "first sample after seed neutral at half scale");
+  long t=20;
+  int sumX=0, sumY=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 0, -15, t, true, out dx, out dy);
+   sumX+=dx; sumY+=dy;
+  }
+  Check(sumX>=545&&sumX<=570, "half the range reaches the right edge at 50% scale: total dx "+sumX);
+  Check(sumY>=110&&sumY<=130, "half the range centers the row at 50% scale: total dy "+sumY);
+
+  // Out-of-range scales are ignored: the 50% window stays in force, so
+  // looking back to center returns to the middle of the screen.
+  m.SetRangeScale(0.05);
+  m.SetRangeScale(2.0);
+  t+=20;
+  m.Update(0, 0, -15, t, true, out dx, out dy); // one sample to clear the neutral gap
+  sumX=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 0, 0, t, true, out dx, out dy);
+   sumX+=dx;
+  }
+  Check(sumX<=-315&&sumX>=-345, "invalid scales keep the 50% window: center gaze totals dx "+sumX);
+
+  // Reset keeps the scale: it is a preference, not calibration state.
+  m.Reset();
+  m.Seed(100,100);
+  m.Update(0, 0, 0, 20, true, out dx, out dy);
+  t=20;
+  sumX=0;
+  for (int i=0; i<200; i++) {
+   t+=20;
+   m.Update(0, 0, -15, t, true, out dx, out dy);
+   sumX+=dx;
+  }
+  Check(sumX>=545&&sumX<=570, "reset keeps the 50% scale: half range still reaches the edge");
  }
 
  static void CalibrationSurvives() {

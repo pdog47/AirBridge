@@ -9,6 +9,7 @@ partial class Macros {
  Button start,check,demo;
  Label info;
  bool testing,detected; CheckBox wpods,camera;
+ int loadedGaze=100; NumericUpDown gazeScale;
  string TrackerPath {get{return Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
  // Camera tracker mode: an external OpenTrack sender (for example the OpenTrack
  // webcam/neuralnet tracker) uses yaw for left/right and keeps roll near zero.
@@ -22,10 +23,14 @@ partial class Macros {
  void SetupTracker(){
  wpods=Toggle("Use WPods service",24,694,185);wpods.Checked=true;
  camera=Toggle("Camera tracker (yaw)",24,730,185);camera.Checked=false;
+ Caption("Gaze range",216,730,110,30,10);
+ gazeScale=new NumericUpDown{Minimum=10,Maximum=100,Value=loadedGaze,Bounds=new Rectangle(322,730,64,28)};Controls.Add(gazeScale);
+ Caption("percent of your calibrated sweep; lower = less neck to cross the screen",396,730,262,32,9);
  check=AddBtn("Check AAP",24,148,()=>Launch(false,false));
  start=AddBtn("Start tracker",185,180,()=>{if(bridge!=null)StopTracker();else Launch(true,false);});
  demo=AddBtn("Test simulated nod",382,268,()=>Launch(false,true));
- info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP. Camera tracker steers from yaw for webcam senders.",216,690,436,49,9);
+ info=Caption("Check AAP tests the selected service. Uncheck for MagicAAP. Camera tracker steers from yaw for webcam senders.",216,690,436,40,9);
+ gazeScale.ValueChanged+=(s,e)=>{ApplyHeadMouseScale();Save();};
  Disposed+=(s,e)=>StopTracker();
  }
  Process OpenTracker(string args){
