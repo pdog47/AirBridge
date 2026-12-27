@@ -72,32 +72,33 @@ public sealed class WindowsCursorSink : ICursorSink {
 
 // Connects HeadMouseMotion and HeadMouseNod to the pointer.
 //
-// Each valid packet is handled in this order:
-//  1. Nod decides. On Started the target is the pointer position at the nod's
-//     anchor pose, not after the first few degrees of chin-down. Any pointer
-//     motion applied between the anchor and Started is undone, then the target
-//     stays frozen through the click sample. No motion deltas are applied while
-//     frozen.
-//  2. Otherwise motion turns the pose delta into whole pixels and the sink moves
-//     inside the virtual-screen bounds.
-// On Cancel, or when Freeze falls after a click, motion is reset and the current
-// sample becomes the new neutral pose, so leaving a nod never jumps the pointer.
-// A left click is sent at most once per candidate, at the frozen target, with a
-// paired down and up.
+// Pitch sign matches those two helpers: on live WPods hardware pitch rises when
+// the chin lifts, so a chin-down nod is a negative pitch change. Do not negate it.
+//
+// Space is a clutch, polled with GetAsyncKeyState(VK_SPACE). It is not a hotkey,
+// so the key still reaches the focused app.
+//  Space up:   head motion steers. The nod stays disarmed, so a chin-down cannot click.
+//  Space down:  motion resets, the pointer holds (a rapid chin-down already on
+//               screen is undone back to the pre-nod point), and the nod arms.
+//  Space held:  the pointer stays on that target. A completed nod sends one left
+//               click there. Further nods can click again after the nod cooldown.
+//  Space up:    the nod is disarmed (an open nod is cancelled, so it cannot click
+//               on the way out) and motion rebases. That sample does not move the
+//               pointer. The next pose steers from there.
 //
 // If the real pointer is somewhere other than where the controller last put it,
-// something else moved it (physical mouse, touchpad, another app). That sample
-// cancels any pending click and disarms the nod briefly, so an accidental click
-// cannot fire at the stale target. The nod arms again after the cooldown, or
-// sooner once the head is back near the pre-nod anchor.
+// something else moved it. That sample cancels any pending click, holds the new
+// point instead of pulling back, and the nod starts clean so the interrupted
+// dip cannot click.
 //
 // Invalid packets, stale gaps, rewinds and a WPods flag change reset both helpers.
 // The next finite sample is neutral. Duplicate timestamps do nothing at all.
-// Reset() clears every pending edge, target, history entry and suppression, keeps
-// Head Mouse armed, and leaves the next sample neutral.
+// Reset() clears every pending edge, target, history entry and suppression, leaves
+// the nod disarmed until Space is held again, and leaves the next sample neutral.
 public sealed class HeadMouseController {
  const int HistoryCapacity=128;
  const long PreTriggerMaxMs=250;
+ const int VK_SPACE=0x20;
 
  struct Spot {
   public long Ms;
@@ -110,13 +111,16 @@ public sealed class HeadMouseController {
  readonly ICursorSink sink;
  readonly List<Spot> history=new List<Spot>();
 
+ // Test seam. Null polls the real Space key. A throw is treated as Space up.
+ public Func<bool> SpaceHeld;
+
  bool hasStamp;
  long lastStamp;
  bool lastWpods;
 
+ bool clutch;
  bool frozen;
  int targetX, targetY;
- bool clicked;
 
  bool hasExpected;
  int expectedX, expectedY;
@@ -126,16 +130,19 @@ public sealed class HeadMouseController {
  bool suppressReturn;
  double suppressPitch, suppressRight;
 
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+
  public HeadMouseController() : this(new WindowsCursorSink()) {}
 
  public HeadMouseController(ICursorSink sink) {
   if (sink==null) throw new ArgumentNullException("sink");
   this.sink=sink;
+  if (nod.Armed) nod.Disarm();
  }
 
  public void Reset() {
   nod.Reset();
-  if (!nod.Armed) nod.Arm();
+  if (nod.Armed) nod.Disarm();
   motion.Reset();
   ClearPending();
   history.Clear();
@@ -148,82 +155,121 @@ public sealed class HeadMouseController {
   suppressUntilMs=0;
   suppressReturn=false;
   suppressPitch=suppressRight=0;
+  clutch=false;
  }
 
  public void PushPacket(byte[] packet, long nowMs, bool wpods) {
+  bool space=QuerySpace();
   double pitch, right;
   if (!Decode(packet,wpods,out pitch,out right)) { FailPacket(); return; }
   if (hasStamp&&nowMs==lastStamp) return;
 
   int curX, curY;
   if (!TryRead(out curX, out curY)) {
-   bool wasFrozen=frozen;
-   if (wasFrozen) Suppress(nowMs,true);
+   if (clutch||frozen) Suppress(nowMs,true);
    FailPacket();
    return;
   }
 
-  if (hasStamp&&(nowMs<lastStamp||nowMs-lastStamp>HeadMouseNod.StaleMs||wpods!=lastWpods)) {
+  bool gap=hasStamp&&(nowMs<lastStamp||nowMs-lastStamp>HeadMouseNod.StaleMs||wpods!=lastWpods);
+  if (gap) {
    nod.Reset();
+   if (nod.Armed) nod.Disarm();
    motion.Reset();
    ClearPending();
    history.Clear();
    hasExpected=false;
+   clutch=false;
   }
 
-  if (hasExpected&&(curX!=expectedX||curY!=expectedY)) {
-   bool wasFrozen=frozen;
-   Suppress(nowMs,wasFrozen);
-   if (wasFrozen) motion.Reset();
+  bool physical=hasExpected&&(curX!=expectedX||curY!=expectedY);
+  if (physical) {
+   bool wasHeld=clutch||frozen;
+   Suppress(nowMs,wasHeld);
+   if (wasHeld) motion.Reset();
    ClearPending();
    history.Clear();
    expectedX=curX; expectedY=curY; hasExpected=true;
+   clutch=false;
   }
 
-  MaybeArm(pitch,right,nowMs);
-  bool wasFrozenBefore=frozen;
-  int code=nod.PushPacket(packet,nowMs,wpods);
-
-  if (nod.Freeze) {
-   if (nod.Started) {
-    int tx=curX, ty=curY;
-    FindPreTriggerTarget(nowMs,ref tx,ref ty);
-    Clamp(ref tx,ref ty);
-    if (tx!=curX||ty!=curY) {
-     if (SafeMove(tx,ty)) { curX=tx; curY=ty; }
-     else { tx=curX; ty=curY; }
-    }
-    targetX=tx; targetY=ty; frozen=true; clicked=false;
-    expectedX=tx; expectedY=ty; hasExpected=true;
-    history.Clear();
-    Stamp(nowMs,wpods);
-    return;
-   }
-
-   if (!frozen||curX!=targetX||curY!=targetY) {
-    Suppress(nowMs,true);
-    motion.Reset();
-    ClearPending();
-    history.Clear();
-    hasExpected=true; expectedX=curX; expectedY=curY;
-    Stamp(nowMs,wpods);
-    return;
-   }
-
-   if (code==HeadMouseNod.LeftClick&&!clicked) {
-    clicked=true;
-    PerformClick();
-   }
-   Stamp(nowMs,wpods);
+  if (!space&&clutch) {
+   ReleaseClutch(packet,nowMs,wpods,curX,curY);
+   return;
+  }
+  if (space) {
+   if (!clutch) EngageClutch(packet,nowMs,wpods,curX,curY,!physical&&!gap);
+   else HoldClutch(packet,nowMs,wpods,pitch,right,curX,curY);
    return;
   }
 
-  if (nod.Cancel||wasFrozenBefore||frozen) {
-   motion.Reset();
-   history.Clear();
-  }
-  ClearPending();
+  if (nod.Armed) nod.Disarm();
+  Steer(packet,nowMs,wpods,pitch,right,curX,curY);
+ }
 
+ bool QuerySpace() {
+  if (SpaceHeld!=null) {
+   try { return SpaceHeld(); }
+   catch { return false; }
+  }
+  return (GetAsyncKeyState(VK_SPACE)&0x8000)!=0;
+ }
+
+ // Down edge. Reset motion, hold the pre-nod point, and arm a clean detector.
+ void EngageClutch(byte[] packet, long nowMs, bool wpods, int curX, int curY, bool useHistory) {
+  motion.Reset();
+  int tx=curX, ty=curY;
+  if (useHistory) FindPreTriggerTarget(nowMs,ref tx,ref ty);
+  Clamp(ref tx,ref ty);
+  if (tx!=curX||ty!=curY) {
+   if (SafeMove(tx,ty)) { curX=tx; curY=ty; }
+   else { tx=curX; ty=curY; }
+  }
+  targetX=tx; targetY=ty; frozen=true; clutch=true;
+  history.Clear();
+  suppressed=false; suppressReturn=false;
+  if (nod.Armed) nod.Disarm();
+  nod.Arm();
+  nod.PushPacket(packet,nowMs,wpods);
+  expectedX=tx; expectedY=ty; hasExpected=true;
+  Stamp(nowMs,wpods);
+ }
+
+ // Space still down. Keep the held point and allow one click per completed nod.
+ void HoldClutch(byte[] packet, long nowMs, bool wpods, double pitch, double right, int curX, int curY) {
+  MaybeArm(pitch,right,nowMs);
+  if (!frozen) { targetX=curX; targetY=curY; frozen=true; }
+  if (curX!=targetX||curY!=targetY) {
+   Suppress(nowMs,true);
+   motion.Reset();
+   ClearPending();
+   targetX=curX; targetY=curY; frozen=true; clutch=true;
+   expectedX=curX; expectedY=curY; hasExpected=true;
+   Stamp(nowMs,wpods);
+   return;
+  }
+  int code=nod.PushPacket(packet,nowMs,wpods);
+  if (code==HeadMouseNod.LeftClick) PerformClick();
+  expectedX=targetX; expectedY=targetY; hasExpected=true;
+  Stamp(nowMs,wpods);
+ }
+
+ // Up edge. Cancel the nod and make this pose the new neutral, with no jump.
+ void ReleaseClutch(byte[] packet, long nowMs, bool wpods, int curX, int curY) {
+  if (nod.Armed) nod.Disarm();
+  motion.Reset();
+  ClearPending();
+  history.Clear();
+  clutch=false;
+  int dx, dy;
+  motion.PushPacket(packet,nowMs,wpods,out dx,out dy);
+  expectedX=curX; expectedY=curY; hasExpected=true;
+  Stamp(nowMs,wpods);
+ }
+
+ void Steer(byte[] packet, long nowMs, bool wpods, double pitch, double right, int curX, int curY) {
+  ClearPending();
+  clutch=false;
   int dx, dy;
   motion.PushPacket(packet,nowMs,wpods,out dx,out dy);
   if (dx!=0||dy!=0) {
@@ -238,16 +284,17 @@ public sealed class HeadMouseController {
 
  void FailPacket() {
   nod.Reset();
+  if (nod.Armed) nod.Disarm();
   motion.Reset();
   ClearPending();
   history.Clear();
   hasExpected=false;
   hasStamp=false;
+  clutch=false;
  }
 
  void ClearPending() {
   frozen=false;
-  clicked=false;
   targetX=targetY=0;
  }
 
@@ -298,10 +345,10 @@ public sealed class HeadMouseController {
   if (history.Count>HistoryCapacity) history.RemoveAt(0);
  }
 
- // Walk back over the rapid chin-down run that led into Started and take the
- // pointer position just before it. Slow aiming edges (rate at or below the
- // nod's SlewDegPerSec), lateral aiming at the same pitch, and motion older
- // than PreTriggerMaxMs are left alone.
+ // Walk back over the rapid chin-down that is already on screen and take the
+ // pointer position just before it. Chin-down is a negative pitch rate, faster
+ // than SlewDegPerSec. A rise, a slow aim, and motion older than PreTriggerMaxMs
+ // stay where they are.
  void FindPreTriggerTarget(long nowMs, ref int x, ref int y) {
   if (history.Count==0) return;
   int i=history.Count-1;
@@ -311,7 +358,7 @@ public sealed class HeadMouseController {
    long dt=cur.Ms-prev.Ms;
    if (dt<=0) break;
    double rate=(cur.Pitch-prev.Pitch)*1000.0/dt;
-   if (rate<=HeadMouseNod.SlewDegPerSec) break;
+   if (rate>=-HeadMouseNod.SlewDegPerSec) break;
    i--;
   }
   x=history[i].X; y=history[i].Y;

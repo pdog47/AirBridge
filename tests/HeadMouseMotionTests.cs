@@ -74,28 +74,36 @@ class HeadMouseMotionTests {
   m.Update(0, 0, -10, 20, false, out dx, out dy);
   Check(dx<0&&dy==0, "non-wpods roll left");
 
-  // Pitch positive is nod down -> pointer down (+dy).
+  // Live WPods pitch positive is chin-up -> pointer up (-dy).
   m=Cal(true, 0, 0, 0, 0);
   m.Update(0, 10, 0, 20, true, out dx, out dy);
-  Check(dy>0&&dx==0, "wpods pitch down");
+  Check(dy<0&&dx==0, "wpods pitch up");
 
   m=Cal(true, 0, 0, 0, 0);
   m.Update(0, -10, 0, 20, true, out dx, out dy);
-  Check(dy<0&&dx==0, "wpods pitch up");
+  Check(dy>0&&dx==0, "wpods pitch down");
 
   m=Cal(false, 0, 0, 0, 0);
   m.Update(0, 10, 0, 20, false, out dx, out dy);
+  Check(dy<0&&dx==0, "non-wpods pitch up");
+
+  m=Cal(false, 0, 0, 0, 0);
+  m.Update(0, -10, 0, 20, false, out dx, out dy);
   Check(dy>0&&dx==0, "non-wpods pitch down");
 
   m=Cal(true, 0, 0, 0, 0);
-  m.Update(-10, -10, 0, 20, true, out dx, out dy);
+  m.Update(-10, 10, 0, 20, true, out dx, out dy);
   Check(dx>0&&dy<0, "diagonal up right");
+
+  m=Cal(true, 0, 0, 0, 0);
+  m.Update(10, -10, 0, 20, true, out dx, out dy);
+  Check(dx<0&&dy>0, "diagonal down left");
  }
 
  static void PacketInput() {
   byte[] packet=new byte[48];
   PutDouble(packet, 24, -5);
-  PutDouble(packet, 32, -5);
+  PutDouble(packet, 32, 5);
   PutDouble(packet, 40, 0);
   HeadMouseMotion m=Cal(true, 0, 0, 0, 0);
   int dx, dy;
@@ -105,7 +113,7 @@ class HeadMouseMotionTests {
 
   HeadMouseMotion n=Cal(true, 0, 0, 0, 0);
   int ux, uy;
-  n.Update(-5, -5, 0, 20, true, out ux, out uy);
+  n.Update(-5, 5, 0, 20, true, out ux, out uy);
   EqInt(dx, ux, "packet dx matches update");
   EqInt(dy, uy, "packet dy matches update");
 
@@ -246,7 +254,7 @@ class HeadMouseMotionTests {
    t+=20;
    double v=(i%2==0)?-50.0:50.0;
    m.Update(v, v, 0, t, true, out dx, out dy);
-   Check(dx!=0&&dy!=0&&(dx>0)==(i%2==0)&&(dy<0)==(i%2==0), "diagonal bounded signs");
+   Check(dx!=0&&dy!=0&&(dx>0)==(i%2==0)&&(dy>0)==(i%2==0), "diagonal bounded signs");
    double mag=Math.Sqrt((double)dx*dx+(double)dy*dy);
    if (mag>longest) longest=mag;
   }

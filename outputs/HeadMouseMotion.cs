@@ -1,9 +1,10 @@
 using System;
 
 // Head mouse. Turns tracker angles into relative Windows pointer motion in pixels.
-// Inputs are tracker degrees, same packet offsets and signs as HeadDialController:
-// yaw, pitch, roll; WPods left is yaw+roll, other sources -roll; positive is left.
-// Right is -left. Up is -pitch, because tracker pitch positive is nod down.
+// Inputs are raw tracker degrees (packet offsets 24, 32, 40): yaw, pitch, roll.
+// WPods left is yaw+roll, other sources -roll; positive is left. Right is -left.
+// On live WPods hardware pitch rises when the chin lifts (positive is up), so
+// pointer up (-dy) follows rising pitch and pointer down (+dy) follows a drop.
 // Output is whole pixels: +dx right, +dy down (Windows relative mouse input).
 // The first finite sample after Reset is neutral and emits nothing. Offsets from
 // the last accepted pose inside DeadZoneDeg are held for jitter suppression; once
@@ -35,7 +36,7 @@ class HeadMouseMotion {
   if (Bad(yawDeg)||Bad(pitchDeg)||Bad(rollDeg)) { Reset(); return false; }
   double left=wpods?yawDeg+rollDeg:-rollDeg;
   if (Bad(left)) { Reset(); return false; }
-  double right=-left, up=-pitchDeg;
+  double right=-left, up=pitchDeg;
 
   if (!calibrated) {
    Calibrate(right, up, nowMs);

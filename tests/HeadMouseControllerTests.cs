@@ -6,6 +6,7 @@ using System;
 // this file, and the exe in temp.
 class HeadMouseControllerTests {
  static int bad, checks;
+ static bool space;
 
 #if !AIRBRIDGE_TEST
  static int Main() { return Run(); }
@@ -28,6 +29,7 @@ class HeadMouseControllerTests {
   WpodsFlipAndPackets();
   SinkFailuresAndPairing();
   RepeatNods();
+  SpaceClutch();
   if (bad==0) Console.WriteLine("PASS "+checks);
   else Console.WriteLine("bad="+bad+" checks="+checks);
   return bad;
@@ -64,6 +66,7 @@ class HeadMouseControllerTests {
   FakeSink g=new FakeSink(700,500);
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -104,7 +107,7 @@ class HeadMouseControllerTests {
   Start(a,true);
   bool inside=true;
   for (int i=1; i<=80; i++) {
-   Push(a,-i,-i,0,40+(i-1)*20,true);
+   Push(a,-i,i,0,40+(i-1)*20,true);
    if (!Contains(area,top.X,top.Y)) inside=false;
   }
   Check(inside,"all moves stay in virtual bounds");
@@ -117,7 +120,7 @@ class HeadMouseControllerTests {
   Start(b,true);
   inside=true;
   for (int i=1; i<=80; i++) {
-   Push(b,i,i,0,40+(i-1)*20,true);
+   Push(b,i,-i,0,40+(i-1)*20,true);
    if (!Contains(area,bottom.X,bottom.Y)) inside=false;
   }
   Check(inside,"negative-coordinate moves stay in bounds");
@@ -143,6 +146,7 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(640,480);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -169,8 +173,8 @@ class HeadMouseControllerTests {
  }
 
  static void PreTriggerTarget() {
-  // 45 deg/s chin-down ramp before the nod detector's 50 deg/s trigger.
-  double[] p={0,0.9,1.8,2.7,3.6,4.6,9.0,14.0,15.0,8.0,3.0,1.0,0.5,0.5,0.5,0.5,0.5};
+  // Rapid chin-down (negative pitch) slips the pointer. Space down puts it back.
+  double[] p={0,-0.9,-1.8,-2.7,-3.6,-4.6,-9.0,-14.0,-15.0,-8.0,-3.0,-1.0,-0.5,-0.5,-0.5,-0.5,-0.5};
   double[] z=new double[p.Length];
   int si, ci;
   Analyze(z,p,z,40,true,out si,out ci);
@@ -179,83 +183,76 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(700,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
-  int[] moves=new int[p.Length];
-  int[] ys=new int[p.Length];
-  int clickedAt=-1;
+  space=false;
   long t=40;
-  for (int i=0; i<p.Length; i++) {
-   int before=f.Downs;
-   Push(c,0,p[i],0,t,true);
-   if (f.Downs>before) clickedAt=i;
-   moves[i]=f.Moves;
-   ys[i]=f.Y;
-   t+=20;
-  }
-  Check(ys[si-1]>500,"pre-trigger motion moved pointer down before Started");
-  EqInt(ys[si],500,"Started restores the pre-nod pointer point");
-  Check(moves[si]>0,"Started issued a restore move");
-  for (int i=si+1; i<=ci; i++) EqInt(moves[i],moves[si],"no motion from Started through click "+i);
-  EqInt(clickedAt,ci,"pre-trigger click step");
-  EqInt(f.Downs,1,"pre-trigger one down");
-  EqInt(f.Ups,1,"pre-trigger one up");
-  EqInt(f.ClickX,700,"pre-trigger click x at original target");
-  EqInt(f.ClickY,500,"pre-trigger click y at original target");
+  for (int i=0; i<si; i++) { Push(c,0,p[i],0,t,true); t+=20; }
+  Check(f.Y>500,"rapid chin-down moved the pointer before space");
+  space=true;
+  int movesBefore=f.Moves;
+  Push(c,0,p[si],0,t,true); t+=20;
+  EqInt(f.Y,500,"space down restores the pre-nod pointer");
+  EqInt(f.X,700,"space down keeps x");
+  Check(f.Moves>movesBefore,"space down issues the restore move");
+  int heldMoves=f.Moves;
+  for (int i=si+1; i<p.Length; i++) { Push(c,0,p[i],0,t,true); t+=20; }
+  EqInt(f.Moves,heldMoves,"hold does not keep steering");
+  EqInt(f.Y,500,"hold keeps the restored y");
+  EqInt(f.Downs,0,"the interrupted dip does not click");
+  for (int i=0; i<25; i++) { Push(c,0,0,0,t,true); t+=20; }
+  EqInt(f.Moves,heldMoves,"settling while held does not move");
+  EqInt(f.Downs,0,"settling while held does not click");
+  double[] shape=Shape();
+  for (int i=0; i<shape.Length; i++) { Push(c,0,shape[i],0,t,true); t+=20; }
+  EqInt(f.Downs,1,"restored target is clicked once");
+  EqInt(f.Ups,1,"restored click paired");
+  EqInt(f.ClickX,700,"pre-trigger click x");
+  EqInt(f.ClickY,500,"pre-trigger click y");
   Check(!f.Held&&f.StrayUps==0,"pre-trigger pairing");
   EqInt(f.X,700,"pre-trigger pointer ends on target");
   EqInt(f.Y,500,"pre-trigger pointer y ends on target");
+  space=false;
  }
 
  static void AimThenNodTarget() {
-  // Slow aim (20 deg/s) then nod. Slow aim is kept; only the nod's rapid ramp is undone.
+  // Slow aim while steering, then Space holds that point and the nod clicks there.
   int aim=15;
-  double[] ramp={0,0.9,1.8,2.7,3.6,4.6,9.0,14.0,15.0,8.0,3.0,1.0,0.5,0.5,0.5,0.5,0.5};
-  int n=aim+ramp.Length;
-  double[] y=new double[n], p=new double[n], r=new double[n];
-  for (int i=0; i<aim; i++) y[i]=-0.4*(i+1);
-  for (int i=0; i<ramp.Length; i++) { y[aim+i]=-0.4*aim; p[aim+i]=ramp[i]; }
-  int si, ci;
-  Analyze(y,p,r,40,true,out si,out ci);
-  Check(si>aim&&ci>si,"slow-aim nod detected");
-
   FakeSink f=new FakeSink(500,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
-  int targetX=-1, targetY=-1;
+  space=false;
   long t=40;
-  for (int i=0; i<n; i++) {
-   Push(c,y[i],p[i],r[i],t,true);
-   if (i==aim) { targetX=f.X; targetY=f.Y; }
-   t+=20;
-  }
+  for (int i=0; i<aim; i++) { Push(c,-0.4*(i+1),0,0,t,true); t+=20; }
+  int targetX=f.X, targetY=f.Y;
   Check(targetX>540,"slow aim moved pointer right");
+  space=true;
+  Push(c,-0.4*aim,0,0,t,true); t+=20;
+  double[] shape=Shape();
+  for (int i=0; i<shape.Length; i++) { Push(c,-0.4*aim,shape[i],0,t,true); t+=20; }
   EqInt(f.Downs,1,"slow-aim nod one click");
-  EqInt(f.ClickX,targetX,"slow aim target x is before the rapid ramp");
-  EqInt(f.ClickY,targetY,"slow aim target y is before the rapid ramp");
+  EqInt(f.Ups,1,"slow-aim nod paired");
+  EqInt(f.ClickX,targetX,"slow aim target x is held");
+  EqInt(f.ClickY,targetY,"slow aim target y is held");
+  EqInt(f.X,targetX,"slow aim pointer stays");
+  EqInt(f.Y,targetY,"slow aim pointer y stays");
 
-  // Fast lateral aim at constant pitch, then nod. Lateral aim must not be undone.
+  // Fast lateral aim, then hold. The aim must not be pulled backward.
   int pre=8;
-  double[] after={4,10,16,18,12,6,2,1,0,0,0,0};
-  int m=pre+after.Length;
-  double[] fy=new double[m], fp=new double[m], fr=new double[m];
-  for (int i=0; i<pre; i++) fy[i]=-(i+1);
-  for (int i=0; i<after.Length; i++) { fy[pre+i]=-8; fp[pre+i]=after[i]; }
-  Analyze(fy,fp,fr,40,true,out si,out ci);
-  Check(si==pre&&ci>si,"fast lateral aim nod detected");
-
   FakeSink g=new FakeSink(500,500);
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
-  int aimX=-1, aimY=-1;
+  space=false;
   t=40;
-  for (int i=0; i<m; i++) {
-   Push(d,fy[i],fp[i],fr[i],t,true);
-   if (i==pre-1) { aimX=g.X; aimY=g.Y; }
-   t+=20;
-  }
+  for (int i=0; i<pre; i++) { Push(d,-(i+1),0,0,t,true); t+=20; }
+  int aimX=g.X, aimY=g.Y;
   Check(aimX>550,"fast lateral aim moved pointer right");
+  space=true;
+  Push(d,-pre,0,0,t,true); t+=20;
+  for (int i=0; i<shape.Length; i++) { Push(d,-pre,shape[i],0,t,true); t+=20; }
   EqInt(g.Downs,1,"fast lateral aim nod one click");
+  EqInt(g.Ups,1,"fast lateral aim nod paired");
   EqInt(g.ClickX,aimX,"fast lateral aim target x not pulled backward");
   EqInt(g.ClickY,aimY,"fast lateral aim target y kept");
+  space=false;
  }
 
  static void CancelAndRelease() {
@@ -263,20 +260,21 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(500,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   Push(c,0,0,0,40,true);
-  Push(c,0,6,0,60,true);
-  Push(c,0,16,0,80,true);
+  Push(c,0,-6,0,60,true);
+  Push(c,0,-16,0,80,true);
   Check(f.Moves==0&&f.Downs==0,"hold still frozen");
-  Push(c,25,18,0,100,true);
+  Push(c,25,-18,0,100,true);
   EqInt(f.Downs,0,"shake cancel sends no click");
   EqInt(f.Moves,0,"cancel sample rebases without a jump");
   EqInt(f.X,500,"cancel keeps pointer x");
   EqInt(f.Y,500,"cancel keeps pointer y");
   long t=120;
-  for (int i=0; i<10; i++) { Push(c,25,18,0,t,true); t+=20; }
-  // Settling ends at 300 ms from the cancel sample (t=100). Fresh nod from pitch 18.
+  for (int i=0; i<10; i++) { Push(c,25,-18,0,t,true); t+=20; }
+  // Settling ends 200 ms after the cancel sample (t=100). Fresh chin-down from -18.
   double[] shape=Shape();
-  for (int i=0; i<shape.Length; i++) { Push(c,25,18+shape[i],0,t,true); t+=20; }
+  for (int i=0; i<shape.Length; i++) { Push(c,25,-18+shape[i],0,t,true); t+=20; }
   EqInt(f.Downs,1,"nod after cancel clicks once");
   EqInt(f.Ups,1,"nod after cancel up paired");
   Check(!f.Held&&f.StrayUps==0,"post-cancel pairing");
@@ -287,6 +285,7 @@ class HeadMouseControllerTests {
   FakeSink g=new FakeSink(500,500);
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -294,13 +293,15 @@ class HeadMouseControllerTests {
   t=40;
   for (int i=0; i<=ci; i++) { Push(d,0,p[i],0,t,true); t+=20; }
   EqInt(g.Downs,1,"release test clicked once");
+  space=false;
   long after=t;
   Push(d,0,10,0,after,true);
-  EqInt(g.Moves,0,"freeze-fall sample rebases with no jump");
-  EqInt(g.Y,500,"freeze-fall keeps pointer y");
+  EqInt(g.Moves,0,"space up rebases with no jump");
+  EqInt(g.Y,500,"space up keeps pointer y");
   Push(d,0,10.9,0,after+20,true);
-  Check(g.Moves>0&&g.Y>500,"moves relative to the rebased pose");
+  Check(g.Moves>0&&g.Y<500,"chin up after release moves the pointer up");
   EqInt(g.Downs,1,"no extra click after release");
+  space=false;
  }
 
  static void PhysicalMoveProtection() {
@@ -311,6 +312,7 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(600,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   long t=40;
   for (int i=0; i<=si+1; i++) { Push(c,0,p[i],0,t,true); t+=20; }
   EqInt(f.Downs,0,"no click before physical move");
@@ -351,6 +353,7 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(620,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   long t=40;
   for (int i=0; i<=si+1; i++) { Push(c,0,p[i],0,t,true); t+=20; }
   f.Teleport(670,500);
@@ -376,26 +379,31 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(500,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   Push(c,0,0,0,40,true);
-  Push(c,0,6,0,60,true);
-  Push(c,0,18,0,80,true);
+  Push(c,0,-6,0,60,true);
+  Push(c,0,-18,0,80,true);
   long stale=80+HeadMouseNod.StaleMs+1;
-  Push(c,0,18,0,stale,true);
+  Push(c,0,-18,0,stale,true);
   EqInt(f.Downs,0,"stale cancels click");
   EqInt(f.Moves,0,"stale gap sample is neutral");
   int moves=f.Moves;
-  Push(c,0,18,0,stale+20,true);
+  Push(c,0,-18,0,stale+20,true);
   EqInt(f.Moves,moves,"same pose after stale neutral");
-  Push(c,0,18.8,0,stale+40,true);
-  Check(f.Moves>moves&&f.Y>500,"moves after stale neutral");
+  space=false;
+  Push(c,0,-18,0,stale+40,true);
+  EqInt(f.Moves,moves,"space up after stale does not jump");
+  Push(c,0,-17.2,0,stale+60,true);
+  Check(f.Moves>moves&&f.Y<500,"chin up after stale moves the pointer up");
 
   // Fresh nod right after a stale reset still clicks once.
   FakeSink g=new FakeSink(600,500);
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
+  space=true;
   Push(d,0,0,0,40,true);
-  Push(d,0,6,0,60,true);
-  Push(d,0,18,0,80,true);
+  Push(d,0,-6,0,60,true);
+  Push(d,0,-18,0,80,true);
   long ts=80+HeadMouseNod.StaleMs+1;
   Push(d,0,0,0,ts,true);
   EqInt(g.Downs,0,"stale fresh-nod no early click");
@@ -428,19 +436,22 @@ class HeadMouseControllerTests {
   FakeSink r=new FakeSink(550,500);
   HeadMouseController q=new HeadMouseController(r);
   Start(q,true);
+  space=true;
   Push(q,0,0,0,40,true);
-  Push(q,0,6,0,60,true);
-  Push(q,0,18,0,80,true);
-  Push(q,0,18,0,60,true);
+  Push(q,0,-6,0,60,true);
+  Push(q,0,-18,0,80,true);
+  Push(q,0,-18,0,60,true);
   EqInt(r.Downs,0,"rewind cancels click");
   EqInt(r.Moves,0,"rewind sample is neutral");
-  Push(q,0,18,0,80,true);
+  Push(q,0,-18,0,80,true);
   EqInt(r.Downs,0,"sample after rewind no click");
   EqInt(r.Moves,0,"sample after rewind no move");
-  Push(q,0,9,0,100,true);
-  EqInt(r.Downs,0,"returning pitch after rewind no click");
-  Push(q,0,9.8,0,120,true);
-  Check(r.Moves>0&&r.Y<500,"moves relative to rewind neutral");
+  space=false;
+  Push(q,0,-18,0,100,true);
+  EqInt(r.Downs,0,"release after rewind no click");
+  EqInt(r.Moves,0,"release after rewind rebases");
+  Push(q,0,-17.2,0,120,true);
+  Check(r.Moves>0&&r.Y<500,"chin up after rewind moves the pointer up");
  }
 
  static void InvalidPackets() {
@@ -462,9 +473,10 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(500,500);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,wpods);
+  space=true;
   Push(c,0,0,0,40,wpods);
-  Push(c,0,6,0,60,wpods);
-  Push(c,0,18,0,80,wpods);
+  Push(c,0,-6,0,60,wpods);
+  Push(c,0,-18,0,80,wpods);
   c.PushPacket(bad,100,wpods);
   EqInt(f.Downs,0,name+" invalid cancels click");
   EqInt(f.Ups,0,name+" invalid no up");
@@ -486,6 +498,7 @@ class HeadMouseControllerTests {
 
  static void DuplicateSamples() {
   // Duplicate timestamp at calibration is ignored entirely.
+  space=false;
   FakeSink f=new FakeSink(500,500);
   HeadMouseController c=new HeadMouseController(f);
   Push(c,0,0,0,0,true);
@@ -499,6 +512,7 @@ class HeadMouseControllerTests {
   FakeSink g=new FakeSink(610,490);
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -551,18 +565,19 @@ class HeadMouseControllerTests {
   FakeSink g=new FakeSink(500,500);
   HeadMouseController e=new HeadMouseController(g);
   Start(e,true);
+  space=true;
   Push(e,0,0,0,40,true);
-  Push(e,0,6,0,60,true);
-  Push(e,0,18,0,80,true);
-  Push(e,0,18,0,100,false);
+  Push(e,0,-6,0,60,true);
+  Push(e,0,-18,0,80,true);
+  Push(e,0,-18,0,100,false);
   EqInt(g.Downs,0,"wpods flip cancels click");
   EqInt(g.Moves,0,"wpods flip sample neutral");
-  Push(e,0,18,0,120,false);
+  Push(e,0,-18,0,120,false);
   EqInt(g.Moves,0,"same pose after wpods flip");
   EqInt(g.Downs,0,"no click after wpods flip");
   double[] p=Shape();
   long t=140;
-  for (int i=0; i<p.Length; i++) { Push(e,0,18+p[i],0,t,false); t+=20; }
+  for (int i=0; i<p.Length; i++) { Push(e,0,-18+p[i],0,t,false); t+=20; }
   EqInt(g.Downs,1,"fresh nod after wpods flip clicks once");
   EqInt(g.Ups,1,"wpods flip fresh nod paired");
   Check(!g.Held&&g.StrayUps==0,"wpods flip pairing");
@@ -574,6 +589,7 @@ class HeadMouseControllerTests {
   f.FailDown=true;
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -601,6 +617,7 @@ class HeadMouseControllerTests {
   g.ThrowDown=true;
   HeadMouseController d=new HeadMouseController(g);
   Start(d,true);
+  space=true;
   t=40;
   for (int i=0; i<p.Length; i++) { Push(d,0,p[i],0,t,true); t+=20; }
   EqInt(g.DownAttempts,1,"throwing down attempted once");
@@ -613,6 +630,7 @@ class HeadMouseControllerTests {
   h.ThrowUp=true;
   HeadMouseController e=new HeadMouseController(h);
   Start(e,true);
+  space=true;
   t=40;
   for (int i=0; i<p.Length; i++) { Push(e,0,p[i],0,t,true); t+=20; }
   EqInt(h.DownAttempts,1,"throwing up down once");
@@ -624,15 +642,16 @@ class HeadMouseControllerTests {
   FakeSink r=new FakeSink(550,450);
   HeadMouseController q=new HeadMouseController(r);
   Start(q,true);
+  space=true;
   Push(q,0,0,0,40,true);
-  Push(q,0,6,0,60,true);
-  Push(q,0,18,0,80,true);
+  Push(q,0,-6,0,60,true);
+  Push(q,0,-18,0,80,true);
   r.FailGet=true;
-  Push(q,0,18,0,100,true);
+  Push(q,0,-18,0,100,true);
   EqInt(r.Downs,0,"failed position read cancels click");
   EqInt(r.Ups,0,"failed position read no up");
   r.FailGet=false;
-  Push(q,0,18,0,120,true);
+  Push(q,0,-18,0,120,true);
   EqInt(r.Moves,0,"sample after failed read is neutral");
   EqInt(r.Downs,0,"no click after failed read");
   q.Reset();
@@ -664,6 +683,7 @@ class HeadMouseControllerTests {
   FakeSink f=new FakeSink(520,460);
   HeadMouseController c=new HeadMouseController(f);
   Start(c,true);
+  space=true;
   double[] p=Shape();
   double[] z=new double[p.Length];
   int si, ci;
@@ -683,14 +703,95 @@ class HeadMouseControllerTests {
   EqInt(f.Ups,2,"second repeat nod paired");
   Check(!f.Held&&f.StrayUps==0,"repeat pairing clean");
   EqInt(f.Moves,0,"repeat nods cause no drift");
+  space=false;
+ }
+
+ static void SpaceClutch() {
+  double[] p=Shape();
+  double[] z=new double[p.Length];
+  int si, ci;
+  Analyze(z,p,z,40,true,out si,out ci);
+  Check(si>0&&ci>si,"clutch reference nod detected");
+
+  FakeSink open=new FakeSink(400,400);
+  HeadMouseController a=new HeadMouseController(open);
+  Start(a,true);
+  space=false;
+  long t=40;
+  for (int i=0; i<p.Length; i++) { Push(a,0,p[i],0,t,true); t+=20; }
+  EqInt(open.Downs,0,"nod without space does not click");
+  EqInt(open.Ups,0,"nod without space does not release the button");
+  Check(open.Y>400,"chin-down without space moves the pointer down");
+
+  FakeSink f=new FakeSink(640,480);
+  HeadMouseController c=new HeadMouseController(f);
+  Start(c,true);
+  space=true;
+  t=40;
+  int clickedAt=-1;
+  for (int i=0; i<p.Length; i++) {
+   int before=f.Downs;
+   Push(c,0,p[i],0,t,true);
+   if (f.Downs>before) clickedAt=i;
+   t+=20;
+  }
+  EqInt(f.Downs,1,"held nod clicks once");
+  EqInt(f.Ups,1,"held nod pairs the button");
+  EqInt(f.DownAttempts,1,"held nod attempts one click");
+  EqInt(clickedAt,ci,"held nod clicks on the return sample");
+  EqInt(f.ClickX,640,"held click x is the frozen point");
+  EqInt(f.ClickY,480,"held click y is the frozen point");
+  EqInt(f.Moves,0,"held nod does not move the pointer");
+  EqInt(f.X,640,"hold keeps x");
+  EqInt(f.Y,480,"hold keeps y");
+
+  Push(c,-25,0,0,t,true); t+=20;
+  EqInt(f.X,640,"look during hold stays frozen");
+  EqInt(f.Y,480,"look during hold stays frozen y");
+  EqInt(f.Downs,1,"look during hold does not click");
+
+  space=false;
+  int moves=f.Moves;
+  Push(c,-25,0,0,t,true); t+=20;
+  EqInt(f.Moves,moves,"release rebases with no jump");
+  EqInt(f.X,640,"release leaves x");
+  EqInt(f.Downs,1,"release does not click");
+  Push(c,-26,0,0,t,true); t+=20;
+  Check(f.Moves>moves&&f.X>640,"steering resumes after release");
+  EqInt(f.Downs,1,"resume does not add a click");
+
+  FakeSink g=new FakeSink(500,500);
+  HeadMouseController d=new HeadMouseController(g);
+  Start(d,true);
+  space=true;
+  t=40;
+  for (int i=0; i<=si; i++) { Push(d,0,p[i],0,t,true); t+=20; }
+  EqInt(g.Downs,0,"no click before space is released");
+  space=false;
+  int gx=g.X, gy=g.Y, gm=g.Moves;
+  Push(d,0,p[si],0,t,true); t+=20;
+  EqInt(g.Downs,0,"release cancels the open nod");
+  EqInt(g.Ups,0,"release does not click");
+  EqInt(g.Moves,gm,"release sample does not jump");
+  EqInt(g.X,gx,"release sample keeps x");
+  EqInt(g.Y,gy,"release sample keeps y");
+  Push(d,0,p[si+1],0,t,true); t+=20;
+  Check(g.Moves>gm&&g.Y>gy,"next chin-down after release steers down");
+  EqInt(g.Downs,0,"steering sample does not click");
+  for (int i=si+2; i<p.Length; i++) { Push(d,0,p[i],0,t,true); t+=20; }
+  EqInt(g.Downs,0,"chin-down after release does not click");
+  EqInt(g.Ups,0,"chin-down after release does not release a button");
+  space=false;
  }
 
  static void Start(HeadMouseController c, bool wpods) {
+  space=false;
   Push(c,0,0,0,0,wpods);
   Push(c,0,0,0,20,wpods);
  }
 
  static void Push(HeadMouseController c, double yaw, double pitch, double roll, long t, bool wpods) {
+  c.SpaceHeld=()=>space;
   c.PushPacket(Packet(yaw,pitch,roll),t,wpods);
  }
 
@@ -707,8 +808,9 @@ class HeadMouseControllerTests {
   Array.Copy(bytes,0,packet,offset,8);
  }
 
+ // Chin-down is a drop in pitch. The leading 0 lets a Space-down sample calibrate.
  static double[] Shape() {
-  return new double[]{0,4,10,16,18,12,6,2,1,0,0,0,0};
+  return new double[]{0,-4,-10,-16,-18,-12,-6,-2,-1,0,0,0,0};
  }
 
  static void Analyze(double[] yaw, double[] pitch, double[] roll, long t0, bool wpods, out int started, out int click) {

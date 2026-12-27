@@ -18,6 +18,7 @@ class HeadMouseNodTests {
   SideAim();
   CleanNod();
   NodWhileAimed();
+  RolledAim();
   ChinUp();
   FastLookHolds();
   Incomplete();
@@ -52,7 +53,7 @@ class HeadMouseNodTests {
   int starts=0, clicks=0, cancels=0;
   double pitch=0;
   for (long t=40; t<=1600; t+=20) {
-   pitch+=step;
+   pitch-=step;
    int c=n.Update(0,pitch,0,t,true);
    if (n.Started) starts++;
    if (c==HeadMouseNod.LeftClick) clicks++;
@@ -72,7 +73,7 @@ class HeadMouseNodTests {
   double pitch=0;
   long t=40;
   for (int i=0; i<40; i++) {
-   pitch+=step;
+   pitch-=step;
    int c=n.Update(0,pitch,0,t,true);
    if (n.Started) starts++;
    if (c==HeadMouseNod.LeftClick) clicks++;
@@ -106,7 +107,7 @@ class HeadMouseNodTests {
   double y=0, p=0;
   clicks=0; starts=0;
   for (long t=40; t<=1200; t+=20) {
-   y+=step; p+=step;
+   y+=step; p-=step;
    if (n.Update(y,p,0,t,true)==HeadMouseNod.LeftClick) clicks++;
    if (n.Started) starts++;
   }
@@ -122,19 +123,19 @@ class HeadMouseNodTests {
   EqInt(cancels, 0, "clean nod does not cancel");
   Shot start=Find(log, true, false);
   Check(start.t>0, "candidate has a time");
-  Check(start.pitch<HeadMouseNod.DepthDeg, "freeze before full depth");
-  Check(start.pitch>0, "freeze after the chin starts down");
+  Check(-start.pitch<HeadMouseNod.DepthDeg, "freeze before full depth");
+  Check(start.pitch<0, "freeze after the chin starts down");
   EqDouble(start.anchorPitch, 0, "anchor is the aim pitch");
   Check(start.freeze&&start.candidate&&!start.cancel, "start freezes");
   Shot click=FindClick(log);
   Check(click.freeze&&click.candidate&&!click.started&&!click.cancel, "click sample still frozen");
   Check(click.t>start.t, "click is after the freeze");
-  Check(click.pitch<=HeadMouseNod.ReturnDeg, "click is on the return");
+  Check(Math.Abs(click.pitch)<=HeadMouseNod.ReturnDeg, "click is on the return");
   int i=IndexOfClick(log);
   Check(i+1<log.Count, "sample after click");
   Check(!log[i+1].freeze&&!log[i+1].candidate&&log[i+1].code==HeadMouseNod.None, "freeze drops after the click");
   int whileDown=0;
-  for (int k=0; k<i; k++) if (log[k].pitch>HeadMouseNod.ReturnDeg&&log[k].code==HeadMouseNod.LeftClick) whileDown++;
+  for (int k=0; k<i; k++) if (-log[k].pitch>HeadMouseNod.ReturnDeg&&log[k].code==HeadMouseNod.LeftClick) whileDown++;
   EqInt(whileDown, 0, "no click on the way down");
  }
 
@@ -148,6 +149,20 @@ class HeadMouseNodTests {
   FeedNod(n, log, t, yaw, 0, true);
   EqInt(Clicks(log), 1, "nod while aimed to the side clicks once");
   EqInt(Starts(log), 1, "aimed nod still freezes early");
+ }
+
+ // A single left AirPod still uses the WPods axis. Roll is part of that axis,
+ // and the nod itself is pitch only, so a rolled aim must not block or cancel it.
+ static void RolledAim() {
+  HeadMouseNod n=Live();
+  double step=HeadMouseNod.SlewDegPerSec*0.02*0.5;
+  double roll=0;
+  long t=40;
+  for (int i=0; i<40; i++) { roll+=step; n.Update(0,0,roll,t,true); t+=20; }
+  List<Shot> log=new List<Shot>();
+  FeedNod(n, log, t, 0, roll, true);
+  EqInt(Clicks(log), 1, "nod while rolled on the WPods axis clicks once");
+  EqInt(Starts(log), 1, "rolled nod still freezes early");
  }
 
  static void ChinUp() {
@@ -171,7 +186,7 @@ class HeadMouseNodTests {
   double pitch=0;
   long t=40;
   for (int i=0; i<12; i++) {
-   pitch+=step;
+   pitch-=step;
    int c=n.Update(0,pitch,0,t,true);
    if (n.Started) starts++;
    if (n.Freeze) froze=true;
@@ -195,12 +210,12 @@ class HeadMouseNodTests {
  static void Incomplete() {
   HeadMouseNod n=Live();
   int clicks=0, cancels=0, starts=0;
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   if (n.Started) starts++;
   long t=60;
-  for (int i=0; i<8; i++) { n.Update(0,18,0,t,true); if (n.Started) starts++; t+=20; }
+  for (int i=0; i<8; i++) { n.Update(0,-18,0,t,true); if (n.Started) starts++; t+=20; }
   while (t<40+HeadMouseNod.WindowMs+80) {
-   int c=n.Update(0,18,0,t,true);
+   int c=n.Update(0,-18,0,t,true);
    if (c==HeadMouseNod.LeftClick) clicks++;
    if (n.Cancel) cancels++;
    if (n.Started) starts++;
@@ -216,7 +231,7 @@ class HeadMouseNodTests {
   HeadMouseNod n=Live();
   int clicks=0, cancels=0;
   long[] ts={40,60,80,100,140,180,220,300};
-  double[] ps={5,9,10,10,2,1,0,0};
+  double[] ps={-5,-9,-10,-10,-2,-1,0,0};
   for (int i=0; i<ts.Length; i++) {
    int c=n.Update(0,ps[i],0,ts[i],true);
    if (c==HeadMouseNod.LeftClick) clicks++;
@@ -229,7 +244,7 @@ class HeadMouseNodTests {
  static void Spike() {
   HeadMouseNod n=Live();
   int clicks=0, cancels=0;
-  n.Update(0,16,0,40,true);
+  n.Update(0,-16,0,40,true);
   for (long t=60; t<=400; t+=20) {
    int c=n.Update(0,0,0,t,true);
    if (c==HeadMouseNod.LeftClick) clicks++;
@@ -245,7 +260,7 @@ class HeadMouseNodTests {
   long t=40;
   for (int i=0; i<30; i++) {
    double yaw=(i%2==0?22:-22);
-   double pitch=(i%2==0?3:-1);
+   double pitch=(i%2==0?-3:1);
    int c=n.Update(yaw,pitch,0,t,true);
    if (c==HeadMouseNod.LeftClick) clicks++;
    if (n.Started) starts++;
@@ -256,9 +271,9 @@ class HeadMouseNodTests {
 
   n=Live();
   clicks=0; int cancels=0;
-  n.Update(0,6,0,40,true);
-  n.Update(0,16,0,60,true);
-  int c2=n.Update(25,18,0,80,true);
+  n.Update(0,-6,0,40,true);
+  n.Update(0,-16,0,60,true);
+  int c2=n.Update(25,-18,0,80,true);
   if (c2==HeadMouseNod.LeftClick) clicks++;
   if (n.Cancel) cancels++;
   for (long u=100; u<=500; u+=20) {
@@ -276,8 +291,8 @@ class HeadMouseNodTests {
 
   HeadMouseNod rolled=Live();
   int rc=0, rs=0;
-  rolled.Update(0,6,0,40,true);
-  rolled.Update(0,16,20,60,true);
+  rolled.Update(0,-6,0,40,true);
+  rolled.Update(0,-16,20,60,true);
   if (rolled.Cancel) rc++;
   for (long u=80; u<=400; u+=20) {
    int c=rolled.Update(0,0,20,u,true);
@@ -291,7 +306,7 @@ class HeadMouseNodTests {
  static void Bounce() {
   HeadMouseNod n=Live();
   long[] ts={40,60,80,100,140,160,180,220,260,300,340};
-  double[] ps={6,16,18,10,2,12,18,8,2,0,0};
+  double[] ps={-6,-16,-18,-10,-2,-12,-18,-8,-2,0,0};
   int clicks=0, cancels=0;
   for (int i=0; i<ts.Length; i++) {
    int c=n.Update(0,ps[i],0,ts[i],true);
@@ -330,9 +345,9 @@ class HeadMouseNodTests {
 
  static void InvalidStaleDisarm() {
   HeadMouseNod n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   Check(n.Freeze, "freeze before a bad sample");
-  EqInt(n.Update(double.NaN,6,0,60,true), HeadMouseNod.None, "nan returns none");
+  EqInt(n.Update(double.NaN,-6,0,60,true), HeadMouseNod.None, "nan returns none");
   Check(n.Cancel&&!n.Freeze, "nan cancels the freeze");
   EqInt(n.Update(0,0,0,80,true), HeadMouseNod.None, "next finite sample calibrates");
   List<Shot> after=new List<Shot>();
@@ -340,25 +355,25 @@ class HeadMouseNodTests {
   EqInt(Clicks(after), 1, "nod after nan still clicks");
 
   n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   EqInt(n.Update(0,double.PositiveInfinity,0,60,true), HeadMouseNod.None, "inf");
   Check(n.Cancel, "inf cancels");
   n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   EqInt(n.Update(0,361,0,60,true), HeadMouseNod.None, "over 360");
   Check(n.Cancel&&!n.Freeze, "over 360 cancels");
 
   n=Live();
-  n.Update(0,6,0,40,true);
-  n.Update(0,16,0,60,true);
-  EqInt(n.Update(0,16,0,60,true), HeadMouseNod.None, "duplicate timestamp");
+  n.Update(0,-6,0,40,true);
+  n.Update(0,-16,0,60,true);
+  EqInt(n.Update(0,-16,0,60,true), HeadMouseNod.None, "duplicate timestamp");
   Check(n.Freeze&&!n.Cancel&&!n.Started, "duplicate keeps the freeze and adds no edge");
   int dupClicks=0;
-  for (int i=0; i<10; i++) if (n.Update(0,16,0,60,true)==HeadMouseNod.LeftClick) dupClicks++;
+  for (int i=0; i<10; i++) if (n.Update(0,-16,0,60,true)==HeadMouseNod.LeftClick) dupClicks++;
   EqInt(dupClicks, 0, "duplicates do not click");
 
   n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   EqInt(n.Update(0,0,0,40+HeadMouseNod.StaleMs+20,true), HeadMouseNod.None, "stale");
   Check(n.Cancel&&!n.Freeze, "stale cancels");
   after=new List<Shot>();
@@ -366,12 +381,12 @@ class HeadMouseNodTests {
   EqInt(Clicks(after), 1, "nod after stale clicks");
 
   n=Live();
-  n.Update(0,6,0,40,true);
-  EqInt(n.Update(0,16,0,20,true), HeadMouseNod.None, "rewind");
+  n.Update(0,-6,0,40,true);
+  EqInt(n.Update(0,-16,0,20,true), HeadMouseNod.None, "rewind");
   Check(n.Cancel&&!n.Freeze, "rewind cancels");
 
   n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   Check(n.Disarm(), "disarm reports the cancelled freeze");
   Check(!n.Armed&&!n.Freeze&&n.Cancel, "disarm drops the freeze");
   after=new List<Shot>();
@@ -386,7 +401,7 @@ class HeadMouseNodTests {
   EqInt(Clicks(after), 1, "nod after arm clicks");
 
   n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   Check(n.Reset(), "reset reports the cancelled freeze");
   Check(n.Armed&&!n.Freeze, "reset stays armed");
   n.Update(0,0,0,80,true);
@@ -395,14 +410,14 @@ class HeadMouseNodTests {
   EqInt(Clicks(after), 1, "nod after reset clicks");
 
   n=Live();
-  n.Update(0,6,0,40,true);
-  EqInt(n.Update(0,16,0,60,false), HeadMouseNod.None, "wpods flag flip");
+  n.Update(0,-6,0,40,true);
+  EqInt(n.Update(0,-16,0,60,false), HeadMouseNod.None, "wpods flag flip");
   Check(n.Cancel&&!n.Freeze, "source flip cancels");
  }
 
  static void Packets() {
   HeadMouseNod n=Live();
-  n.Update(0,6,0,40,true);
+  n.Update(0,-6,0,40,true);
   Check(n.Freeze, "packet test froze");
   EqInt(n.PushPacket(null,60,true), HeadMouseNod.None, "null packet");
   Check(n.Cancel&&!n.Freeze, "null packet cancels");
@@ -417,8 +432,9 @@ class HeadMouseNodTests {
   Check(!n.Started&&!n.Freeze, "zero packet is quiet");
  }
 
+ // Live WPods sign: pitch rises when the chin lifts, so chin-down is negative.
  static double[] Shape() {
-  return new double[]{0,4,10,16,18,12,6,2,1,0,0,0,0};
+  return new double[]{0,-4,-10,-16,-18,-12,-6,-2,-1,0,0,0,0};
  }
 
  static List<Shot> Nod(bool wpods, double yaw, double roll) {

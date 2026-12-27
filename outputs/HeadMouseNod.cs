@@ -4,12 +4,13 @@ using System;
 // Pure detector: no cursor motion and no OS input. Feed it the same tracker
 // sample as HeadMouseMotion, and only while the pointer is active.
 //
-// Sign and units. Yaw, pitch and roll are tracker degrees (packet offsets 24,
-// 32, 40). Positive pitch is chin-down, the same axis as DirectionalNods and
-// HeadMouseMotion (simulator nod is about +52). Do not pass the negated pitch
-// that HeadDialMotion uses. Time is milliseconds on one clock. A gap over
-// StaleMs (500, same as HeadMouseMotion) or a backwards stamp resets. That
-// sample becomes the new neutral. Cancel is set when a candidate was open.
+// Sign and units. Yaw, pitch and roll are raw tracker degrees (packet offsets 24,
+// 32, 40). On live WPods hardware pitch rises when the chin lifts (positive is
+// up), so a chin-down nod is a drop in pitch (negative change), the same live
+// sign HeadMouseMotion uses. Do not pass a negated pitch. Time is milliseconds on
+// one clock. A gap over StaleMs (500, same as HeadMouseMotion) or a backwards
+// stamp resets. That sample becomes the new neutral. Cancel is set when a
+// candidate was open.
 // Horizontal aim uses HeadMouseMotion's right axis, in degrees:
 //   right = -(wpods ? yaw + roll : -roll)
 // Positive right is pointer-right. With wpods false, yaw alone is not horizontal.
@@ -19,7 +20,7 @@ using System;
 //   Started   this sample began a candidate. Freeze the screen point now.
 //   Candidate / Freeze   true from Started through the LeftClick sample.
 //   Cancel    the candidate died. Do not click.
-// AnchorPitchDeg is the aim pitch (positive chin-down). AnchorYawDeg and
+// AnchorPitchDeg is the aim pitch (raw tracker pitch; it drops during chin-down). AnchorYawDeg and
 // AnchorRollDeg are the raw aim sample. AnchorRightDeg is the aim on the
 // pointer-right axis. HasAnchor stays set until Reset, Disarm, or a bad sample.
 //
@@ -129,10 +130,10 @@ class HeadMouseNod {
   }
 
   if (phase==Idle) {
-   double down=pitchDeg-neutralPitch;
+   double down=neutralPitch-pitchDeg;
    double side=Math.Abs(Wrap(right-neutralRight));
    bool slow=Math.Abs(pitchRate)<=SlewDegPerSec&&Math.Abs(rightRate)<=SlewDegPerSec;
-   if (down>=CandidateDeg&&pitchRate>=MinDownDegPerSec&&side<=HorizontalQuietDeg) {
+   if (down>=CandidateDeg&&pitchRate<=-MinDownDegPerSec&&side<=HorizontalQuietDeg) {
     AnchorPitchDeg=neutralPitch;
     AnchorYawDeg=seenYaw;
     AnchorRollDeg=seenRoll;
@@ -158,7 +159,7 @@ class HeadMouseNod {
    return None;
   }
 
-  double dropped=pitchDeg-AnchorPitchDeg;
+  double dropped=AnchorPitchDeg-pitchDeg;
   if (dropped>peak) peak=dropped;
   if (Math.Abs(Wrap(right-AnchorRightDeg))>HorizontalRejectDeg) return CancelHold(nowMs,pitchDeg,right);
   bool back=Math.Abs(pitchDeg-AnchorPitchDeg)<=ReturnDeg;
@@ -176,7 +177,7 @@ class HeadMouseNod {
     return LeftClick;
    }
   } else {
-   if (debounceAt>=0&&pitchDeg-AnchorPitchDeg>=BounceDeg) return CancelHold(nowMs,pitchDeg,right);
+   if (debounceAt>=0&&AnchorPitchDeg-pitchDeg>=BounceDeg) return CancelHold(nowMs,pitchDeg,right);
    if (debounceAt>=0) debounceAt=-1;
    if (held>WindowMs) return CancelHold(nowMs,pitchDeg,right);
   }

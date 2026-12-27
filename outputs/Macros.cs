@@ -248,7 +248,7 @@ partial class Macros:Form {
  lock(headMouseLock){
   if(headMouse==null)headMouse=new HeadMouseController();
   headMouse.Reset();headMouseWpods=bridge!=null&&wpods.Checked;headMouseOn=true;}
- NotifyHeadMouse(true,"Head Mouse on. Move your head to steer; nod once to click. Ctrl+Alt+H stops Head Mouse.");
+ NotifyHeadMouse(true,"Head Mouse on. Move your head to steer. Hold Space and nod to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
  // When Head Mouse is already off this is a no-op, so gesture motion and the hold stay.
@@ -336,7 +336,7 @@ partial class Macros:Form {
   long stamp=time.ElapsedMilliseconds;received=stamp;
   motion.threshold=(int)angle.Value;nods.threshold=(int)angle.Value;motion.calibrated=bridge!=null&&wpods.Checked;
   live.Text=(headMouseOn?"Head Mouse   ":"")+string.Format("Live     Yaw {0:F0}°      Pitch {1:F0}°      Roll {2:F0}°",pose[0],pose[1],pose[2]);
-  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Nod once to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
+  if(bridge!=null&&!testing)info.Text=headMouseOn?"Head Mouse is on. Hold Space and nod to click. Ctrl+Alt+H stops Head Mouse.":"Motion connected. Use Recenter if your resting position changes.";
 #if AIRBRIDGE_TEST
   appliedCount++;appliedPacket=raw;
 #endif
