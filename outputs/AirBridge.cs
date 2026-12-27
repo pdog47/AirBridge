@@ -394,6 +394,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);dialHwnd=Handle;headDial=new HeadDialController(this);macros.BindDial(headDial);macros.HeadMouseState=OnHeadMouseNotice;macros.HeadMouseHotkey=RegisterHeadMouseHotkey;home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
  home.StartTracking=macros.ToggleTracker;home.ToggleMouse=ToggleHeadMouse;
  home.VoiceCommand=VoiceCommand;
+ home.TapChanged=macros.SetTap;
  home.Calibrate=StartHeadMouseCalibration;home.OpenDial=ToggleHeadDial;
  home.Configure=macros.ConfigureMouse;home.ApplyPointer();
  home.RefreshMouse=()=>home.SyncMouse(macros.Tracking,macros.TrackerReady,macros.HeadMouseOn,calibrating,macros.TrackerNote);
@@ -654,7 +655,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.14.0")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.15.0")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

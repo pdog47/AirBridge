@@ -250,6 +250,14 @@ partial class Macros:Form {
  // headMouseLock. PushPacket only runs while headMouseOn, with the monotonic
  // Stopwatch stamp and the same WPods flag the dial and gestures use.
  HeadMouseController headMouse;
+ readonly EarbudTap previewTap=new EarbudTap();
+ bool tapEnabled;
+ int tapCount;
+ public void SetTap(bool enabled){
+  tapEnabled=enabled;previewTap.Reset();tapCount=0;
+  timer.Interval=headMouseOn||enabled?10:30;
+  if(headMouse!=null)headMouse.TapEnabled=enabled;
+ }
  public bool PrecisionOn=true;
  public int HoverDelay=1500;
  public bool DwellOn;
@@ -262,6 +270,11 @@ partial class Macros:Form {
  public bool TrackerReady {get{return start.Enabled;}}
  public bool Tracking {get{return bridge!=null;}}
  public string TrackerNote {get{
+  if(tapEnabled&&HeadMouseWpods&&!testing&&until==0){
+   if(time.ElapsedMilliseconds-received>500)return "Waiting for AirPods motion…";
+   if(headMouseOn)return "Tap click on. Aim, pause briefly, then tap the earbud shell.";
+   return "Tap preview • "+tapCount+" detected. Enable Head Mouse to click.";
+  }
   if(headMouseOn)return DwellOn?"Head Mouse on. Move away to cancel a dwell click.":"Head Mouse on. Hold Space and tilt right to click.";
   if(info.Text.StartsWith("Check AAP"))return "Start tracking to use your AirPods as a pointer.";
   return info.Text;
@@ -280,6 +293,7 @@ partial class Macros:Form {
   activeLayout=LayoutKey;
   activeProfile=MouseProfile;
   headMouse=new HeadMouseController{UseTurnAxis=HeadMouseWpods};
+  headMouse.TapEnabled=tapEnabled;
   headMouse.DwellBlocked=()=>Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None;
   ConfigureMouse(PrecisionOn,DwellOn,HoverDelay);
   headMouse.Displays=Array.ConvertAll(Screen.AllScreens,s=>new CursorBounds(s.Bounds.X,s.Bounds.Y,s.Bounds.Width,s.Bounds.Height));
@@ -307,7 +321,7 @@ partial class Macros:Form {
  var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
  bool DisableHeadMouse(string note,bool notify){
  if(!headMouseOn)return false;
- headMouseOn=false;timer.Interval=30;ResetMotion();gate.Release();
+ headMouseOn=false;timer.Interval=tapEnabled?10:30;ResetMotion();gate.Release();
  if(notify)NotifyHeadMouse(false,note);
  return true;}
  public bool ToggleHeadMouse(){
@@ -475,6 +489,10 @@ partial class Macros:Form {
    return;
   }
   if(OfferHeadMouse(raw,stamp))return;
+  if(tapEnabled&&HeadMouseWpods&&!testing&&until==0&&(dial==null||!dial.Capture)){
+   if(previewTap.Push(stamp,pose[0],pose[1],pose[2])==EarbudTap.Result.Click)tapCount++;
+   return;
+  }
   OfferMotion(pose[0],pose[1],pose[2],stamp);}
  void Poll(){
  GateTick();

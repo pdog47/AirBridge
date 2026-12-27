@@ -19,6 +19,7 @@ class HeadMouseControllerTests {
   DesktopGuideTravel();
   DwellChecks();
   VoiceChecks();
+  TapChecks();
   FastLookCatchUp();
   CleanTiltOnce();
   PreTriggerTarget();
@@ -87,6 +88,31 @@ class HeadMouseControllerTests {
   EqInt(g.Downs,1,"fresh tilt after reset clicks once");
   EqInt(g.Ups,1,"fresh tilt up paired");
   Check(!g.Held&&g.StrayUps==0,"fresh tilt pairing clean");
+ }
+
+ static void TapChecks(){
+  foreach(string mode in new[]{"tap","mirror","off","turn","spike","sustained","gap","manual","blocked","camera","cancel","nod"}){
+   var f=new FakeSink(500,500);
+   var c=new HeadMouseController(f){TapEnabled=mode!="off",UseTurnAxis=true};
+   bool pods=mode!="camera";
+   Start(c,pods);
+   for(int t=40;t<=400;t+=20)Push(c,0,0,0,t,pods);
+   int sign=mode=="mirror"?-1:1;
+   double[] impulse={1.3,1.7,.8,.2,.1,0,0,0,0,0,1.3,1.7,.8,.2,.1,0,0};
+   for(int i=0;i<impulse.Length;i++){
+    if(i==1&&mode=="manual")f.Teleport(530,520);
+    if(i==1&&mode=="cancel")c.TapEnabled=false;
+    c.DwellBlocked=()=>mode=="blocked";
+    double a=sign*impulse[i];
+    if(mode=="spike"&&i!=0)a=0;
+    if(mode=="sustained")a=1.5;
+    Push(c,mode=="nod"?0:a,mode=="nod"?a:0,mode=="turn"?-a/2:a/2,
+      420+20*i+(mode=="gap"&&i>0?120:0),pods);
+   }
+   int expected=mode=="tap"||mode=="mirror"?1:0;
+   EqInt(f.Downs,expected,"shell tap "+mode);EqInt(f.Ups,expected,"shell tap up "+mode);
+   if(expected==1){EqInt(f.ClickX,500,"tap holds column");EqInt(f.ClickY,500,"tap holds row");}
+  }
  }
 
  static void VoiceChecks(){

@@ -2,6 +2,45 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
+// AirPods Pro 3 shell taps: a short, mostly horizontal impulse followed by
+// a rebound. Slow turns, isolated bad samples and sustained offsets fail.
+public sealed class EarbudTap {
+ public enum Result { None, Hold, Click }
+ long last,steady,start,blocked;
+ double yaw,pitch,roll,peak,prior;
+ bool seeded,pending;
+ int hits;
+ public void Reset(){seeded=pending=false;}
+ public Result Push(long t,double y,double p,double r){
+  if(!seeded||t<=last||t-last>75){
+   Reset();seeded=true;steady=last=t;yaw=y;pitch=p;roll=r;return Result.None;
+  }
+  last=t;
+  double dy=y-yaw,dp=p-pitch,dr=r-roll;
+  double distance=Math.Sqrt(dy*dy+dp*dp+dr*dr);
+  if(!pending){
+   if(t>=blocked&&t-steady>=180&&distance>=.58&&distance<=5&&
+      Math.Abs(dp)<distance*.5&&dy*dr>0&&Math.Abs(dr)>.12&&Math.Abs(dy)>.4){
+    pending=true;start=t;peak=prior=distance;hits=1;return Result.Hold;
+   }
+   if(distance>.18)steady=t;
+   yaw=y;pitch=p;roll=r;return Result.None;
+  }
+  if(t-start>165||distance>5||Math.Abs(dp)>1.15){
+   Reset();return Result.None;
+  }
+  if(distance>.65)hits++;
+  peak=Math.Max(peak,distance);
+  bool returned=distance<peak*.57&&Math.Abs(distance-prior)<.32;
+  prior=distance;
+  if(t-start<45||!returned)return Result.Hold;
+  Reset();
+  if(hits<2||peak<1.02)return Result.None;
+  blocked=t+650;
+  return Result.Click;
+ }
+}
+
 // Screen rectangle in virtual-desktop pixels. Width and height are positive.
 public struct CursorBounds {
  public int Left, Top, Width, Height;
@@ -122,6 +161,19 @@ public sealed class HeadMouseController {
  }
 
  readonly HeadMouseMotion motion=new HeadMouseMotion();
+ readonly EarbudTap tap=new EarbudTap();
+ bool tapEnabled;
+ public bool TapEnabled {set{tapEnabled=value;tap.Reset();}}
+ bool SettledBeforeTap(int x,int y){
+  if(history.Count<2)return false;
+  long end=history[history.Count-1].Ms;
+  for(int i=history.Count-1;i>=0;i--){
+   var p=history[i];long dx=x-p.X,dy=y-p.Y;
+   if(dx*dx+dy*dy>24*24)return false;
+   if(end-p.Ms>=100)return true;
+  }
+  return false;
+ }
  public bool UseTurnAxis { set { motion.UseTurnAxis=value; } }
  public bool Precision {set{motion.Precision=value;}}
  int dwellMs,anchorX,anchorY;
@@ -246,6 +298,7 @@ public sealed class HeadMouseController {
  }
 
  public void Reset() {
+  tap.Reset();
   CancelDwell();
   tilt.Reset();
   if (tilt.Armed) tilt.Disarm();
@@ -311,6 +364,20 @@ public sealed class HeadMouseController {
   }
 
   bool physical=hasExpected&&(curX!=expectedX||curY!=expectedY);
+  if(!tapEnabled||!wpods||space||clutch||physical||gap||dwellMs!=0||
+     (DwellBlocked!=null&&DwellBlocked()))tap.Reset();
+  else{
+   var result=tap.Push(nowMs,BitConverter.ToDouble(packet,24),pitch,BitConverter.ToDouble(packet,40));
+   if(result!=EarbudTap.Result.None){
+    // Never steer on the impact. A real mouse move invalidates the target.
+    Stamp(nowMs,wpods);
+    if(result==EarbudTap.Result.Click){
+     int x,y;
+     if(hasExpected&&TryRead(out x,out y)&&x==expectedX&&y==expectedY&&SettledBeforeTap(x,y))PerformClick();
+    }
+    return;
+   }
+  }
   if(space||clutch||physical||gap)CancelDwell();
   if (physical) {
    bool wasHeld=clutch||frozen;
@@ -424,6 +491,7 @@ public sealed class HeadMouseController {
  }
 
  void FailPacket() {
+  tap.Reset();
   CancelDwell();
   tilt.Reset();
   if (tilt.Armed) tilt.Disarm();

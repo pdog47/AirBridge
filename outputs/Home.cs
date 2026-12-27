@@ -65,7 +65,8 @@ sealed class PointerVoice:IDisposable {
 class Home:Form {
  Button mouseButton,trackerButton,calibrateButton;
  Label mouseStatus;
- CheckBox precision,dwell;
+ CheckBox precision,dwell,tap;
+ public Action<bool> TapChanged;
  CheckBox voice,shortClick;
  PointerVoice listener;
  Label voiceNote;
@@ -117,21 +118,26 @@ class Home:Form {
   mouseButton=Btn(panel,"Enable Head Mouse",400,57,268,()=>ToggleMouse());
   mouseButton.BackColor=accent;mouseButton.ForeColor=Color.White;
   precision=new CheckBox{Bounds=new Rectangle(18,108,185,30),Text="Precision mode",Checked=true};
-  dwell=new CheckBox{Bounds=new Rectangle(210,108,140,30),Text="Dwell click"};
-  delay=new NumericUpDown{Bounds=new Rectangle(450,111,75,28),Minimum=.5m,Maximum=5,Increment=.1m,DecimalPlaces=1,Value=1.5m,AccessibleName="Hover time in seconds"};
-  panel.Controls.AddRange(new Control[]{precision,dwell,delay});
-  Write(panel,"Hover for",370,108,78,30,14,false);
-  Write(panel,"seconds",536,108,112,30,14,false);
+  dwell=new CheckBox{Bounds=new Rectangle(210,108,110,30),Text="Dwell click"};
+  delay=new NumericUpDown{Bounds=new Rectangle(324,111,65,28),Minimum=.5m,Maximum=5,Increment=.1m,DecimalPlaces=1,Value=1.5m,AccessibleName="Hover time in seconds"};
+  tap=new CheckBox{Bounds=new Rectangle(480,108,190,30),Text="Earbud tap (beta)"};
+  panel.Controls.AddRange(new Control[]{precision,dwell,delay,tap});
+  Write(panel,"seconds",396,108,78,30,14,false);
   Write(panel,"Steady small movements",18,138,184,26,13,false);
-  Write(panel,"Hold still to click once. Move away to click again.",210,138,456,26,13,false);
+  Write(panel,"Hold still to click once",210,138,258,26,13,false);
+  Write(panel,"Lightly tap the shell",480,138,190,26,13,false);
   voice=new CheckBox{Bounds=new Rectangle(18,173,123,32),Text="Voice click"};
   panel.Controls.Add(voice);
   shortClick=new CheckBox{Bounds=new Rectangle(144,173,145,32),Text="Allow “click”"};
   panel.Controls.Add(shortClick);
   shortClick.CheckedChanged+=(s,e)=>VoiceStatus();
   voiceNote=Write(panel,"Offline • default microphone",290,169,230,42,13,false);
-  voice.CheckedChanged+=(s,e)=>Listen();
-  dwell.CheckedChanged+=(s,e)=>{if(dwell.Checked)StopListening();};
+  voice.CheckedChanged+=(s,e)=>{if(voice.Checked)tap.Checked=false;Listen();};
+  dwell.CheckedChanged+=(s,e)=>{if(dwell.Checked){tap.Checked=false;StopListening();}};
+  tap.CheckedChanged+=(s,e)=>{
+   if(tap.Checked){dwell.Checked=false;StopListening();}
+   if(TapChanged!=null)TapChanged(tap.Checked);
+  };
   Disposed+=(s,e)=>{if(listener!=null)listener.Dispose();};
   Btn(panel,"Head Dial",528,172,140,()=>OpenDial());
   try{
@@ -247,6 +253,7 @@ class Home:Form {
  n+=UiFit.Check(drop);n+=UiFit.Check(link);
  n+=UiFit.Check(gestures);
  n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
+ n+=UiFit.Check(tap);n+=UiFit.Check(dwell);
  settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";
  n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);

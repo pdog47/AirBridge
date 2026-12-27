@@ -1,4 +1,12 @@
-﻿# AirBridge 0.14.0 for Windows 11 x64
+﻿# AirBridge 0.15.0 for Windows 11 x64
+
+## Earbud tap (beta)
+
+On Home, start the WPods tracker and check Earbud tap. Leave Head Mouse off to preview. Hold your head still for a moment and lightly tap the outside of one earbud with your finger. Check that the preview count increases once. Try the other earbud if needed. If taps do not register, use another click mode instead of tapping harder.
+
+Enable Head Mouse and aim at an empty part of the desktop first. Pause briefly and tap once for one left click. The pointer holds its position during the impact. Wait at least 650 ms before tapping again. Ctrl+Alt+H stops Head Mouse. Uncheck Earbud tap to leave preview and restore head gestures.
+
+This mode recognizes a quick motion and rebound. A bump or earbud adjustment could look like a tap. No microphone or stem remapping is needed. It starts off each launch and is mutually exclusive with voice and dwell. It requires the bundled tracker with WPods. Results may vary by fit and which earbud is sending motion.
 
 ## Voice click
 
@@ -81,7 +89,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.14.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.15.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

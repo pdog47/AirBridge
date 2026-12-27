@@ -1,5 +1,11 @@
 # AirBridge accessibility handoff
 
+## Earbud tap update · 0.15.0
+
+An optional finger tap on the earbud shell can now trigger one left click for people who can reach their ear. It is separate from the charging case, stem press, voice and dwell controls. During one 24-second Pro 3 test, six light taps produced six distinct motion impulses. Replaying that input through a simulated cursor gave six paired clicks at each tested polling interval. Everyday false positives and other wearers remain unverified. Use the preview first. This does not change the microphone experiment below.
+
+## Earlier AirPods-only investigation
+
 **Paused at [v0.14.0](https://github.com/pdog47/AirBridge/releases/tag/v0.14.0).** The goal is to let someone who can move their head and speak control a Windows PC using only AirPods. Head steering is usable on the test setup. Voice control with the AirPods' own microphone is still experimental. The simultaneous microphone and motion tests did not change the published app or tracker.
 
 ## What works today
