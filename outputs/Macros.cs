@@ -7,6 +7,28 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 
+// Non-activating countdown next to the cursor. It never receives a click.
+sealed class HoverIndicator:Form {
+ int percent;
+ protected override bool ShowWithoutActivation {get{return true;}}
+ protected override CreateParams CreateParams {get{
+  var cp=base.CreateParams;cp.ExStyle|=0x08000000|0x80|0x20|0x80000;return cp;
+ }}
+ public HoverIndicator(){
+  FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
+  StartPosition=FormStartPosition.Manual;ClientSize=new Size(44,8);
+  BackColor=Color.FromArgb(19,41,64);Opacity=.92;DoubleBuffered=true;
+ }
+ public void Progress(int value){
+  if(value<=0){if(Visible)Hide();return;}
+  var p=Cursor.Position;var b=Screen.FromPoint(p).Bounds;
+  Location=new Point(p.X+64<b.Right?p.X+16:p.X-60,p.Y+32<b.Bottom?p.Y+20:p.Y-24);
+  percent=value;if(!Visible)Show();Invalidate();
+ }
+ protected override void OnPaint(PaintEventArgs e){
+  e.Graphics.FillRectangle(percent>75?Brushes.Gold:Brushes.DeepSkyBlue,2,2,40*percent/100,4);
+ }
+}
 class Motion {
  public int threshold=20;
  public bool calibrated=true;
@@ -143,7 +165,14 @@ partial class Macros:Form {
  int meta=loaded*2;angle.Value=int.Parse(data[meta]);reconnect.Checked=bool.Parse(data[meta+1]);if(data.Length>meta+2)hold.SelectedIndex=int.Parse(data[meta+2]);if(data.Length>meta+3)loadedGaze=int.Parse(data[meta+3]);}}catch{last.Text="Could not read all preferences.";}
  Ready=true;angle.ValueChanged+=(s,e)=>Save();reconnect.CheckedChanged+=(s,e)=>Save();
  SetupTracker();using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
- timer.Tick+=(s,e)=>Poll();timer.Start();
+ HoverIndicator indicator=null;
+ timer.Tick+=(s,e)=>{
+  Poll();
+  int progress=HoverProgress;
+  if(progress>0&&indicator==null)indicator=new HoverIndicator();
+  if(indicator!=null)indicator.Progress(progress);
+ };timer.Start();
+ Disposed+=(s,e)=>{if(indicator!=null)indicator.Dispose();};
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  Disposed+=(s,e)=>{StopHeadMouseQuiet();timer.Stop();if(socket!=null)socket.Close();};
  }
@@ -216,6 +245,22 @@ partial class Macros:Form {
  // headMouseLock. PushPacket only runs while headMouseOn, with the monotonic
  // Stopwatch stamp and the same WPods flag the dial and gestures use.
  HeadMouseController headMouse;
+ public bool PrecisionOn=true;
+ public int HoverDelay=1500;
+ public bool DwellOn;
+ public int HoverProgress {get{return headMouseOn&&headMouse!=null&&time.ElapsedMilliseconds-received<160?headMouse.DwellPercent:0;}}
+ public void ConfigureMouse(bool precision,bool dwell,int delay){
+  PrecisionOn=precision;DwellOn=dwell;HoverDelay=delay;
+  if(headMouse!=null){headMouse.Precision=precision;headMouse.DwellMs=dwell?delay:0;}
+ }
+ public void ToggleTracker(){if(start.Enabled){if(bridge!=null)StopTracker();else Launch(true,false);}}
+ public bool TrackerReady {get{return start.Enabled;}}
+ public bool Tracking {get{return bridge!=null;}}
+ public string TrackerNote {get{
+  if(headMouseOn)return DwellOn?"Head Mouse on. Move away to cancel a dwell click.":"Head Mouse on. Hold Space and tilt right to click.";
+  if(info.Text.StartsWith("Check AAP"))return "Start tracking to use your AirPods as a pointer.";
+  return info.Text;
+ }}
  string activeProfile;
  string activeLayout;
  public Action<double,double> GuideSample;
@@ -230,6 +275,8 @@ partial class Macros:Form {
   activeLayout=LayoutKey;
   activeProfile=MouseProfile;
   headMouse=new HeadMouseController{UseTurnAxis=HeadMouseWpods};
+  headMouse.DwellBlocked=()=>Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None;
+  ConfigureMouse(PrecisionOn,DwellOn,HoverDelay);
   headMouse.Displays=Array.ConvertAll(Screen.AllScreens,s=>new CursorBounds(s.Bounds.X,s.Bounds.Y,s.Bounds.Width,s.Bounds.Height));
  }
  readonly object headMouseLock=new object();

@@ -28,6 +28,7 @@ class HeadMouseMotionTests {
   CalibratedSteering();
   ScreenResponse();
   AirPodsTurn();
+  PrecisionCheck();
   RangeScale();
   CalibrationSurvives();
   ObserveOnlyCalibration();
@@ -589,6 +590,25 @@ class HeadMouseMotionTests {
  // Calibrated range -30..30 right, -20..20 pitch; screen 660x440. With a range
  // and a screen the steering is absolute: the pointer glides to the mapped
  // gaze position, stops there, and holds through small gaze shifts.
+ static void PrecisionCheck(){
+  int[] travel=new int[2];
+  for(int mode=0;mode<2;mode++){
+   var m=Calib();m.Precision=mode==1;
+   m.Seed(330,220);
+   int dx,dy,x=330;
+   for(int i=0;i<100;i++){
+    m.Update(0,0,i%2==0?.8:-.8,20*i,true,out dx,out dy);
+    travel[mode]+=Math.Abs(dx);x+=dx;
+   }
+   for(int i=100;i<200;i++){
+    m.Update(0,0,-1.5,20*i,true,out dx,out dy);x+=dx;
+   }
+   Check(Math.Abs(x-346)<=1,"precision reaches small target");
+  }
+  Console.WriteLine("Jitter travel in pixels: normal "+travel[0]+", precision "+travel[1]);
+  Check(travel[1]*2<travel[0],"precision reduces travel under noise");
+ }
+
  static void AirPodsTurn() {
   var m=new HeadMouseMotion{UseTurnAxis=true};
   m.SetScreenSpan(1921,1081);

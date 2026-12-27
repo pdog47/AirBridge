@@ -17,6 +17,7 @@ class HeadMouseControllerTests {
   ContractAndReset();
   MovesAndBounds();
   DesktopGuideTravel();
+  DwellChecks();
   FastLookCatchUp();
   CleanTiltOnce();
   PreTriggerTarget();
@@ -87,6 +88,39 @@ class HeadMouseControllerTests {
   Check(!g.Held&&g.StrayUps==0,"fresh tilt pairing clean");
  }
 
+ static void DwellChecks(){
+  foreach(int delay in new[]{500,1500,5000}){
+   var f=new FakeSink(500,500);
+   var c=new HeadMouseController(f){DwellMs=delay};
+   Start(c,true);
+   long t=40;
+   Action<int,int> hold=(yaw,ms)=>{
+    for(int i=0;i<ms;i+=20){Push(c,yaw,0,0,t,true);t+=20;}
+   };
+   hold(0,5500);
+   EqInt(f.Downs,0,"no dwell at startup");
+   hold(-8,delay);
+   EqInt(f.Downs,0,"honor delay "+delay);
+   Check(c.DwellPercent>0,"progress before click");
+   hold(-8,6000);
+   EqInt(f.Downs,1,"no repeat while resting");
+   EqInt(f.Ups,1,"dwell up paired");
+   hold(-16,delay);
+   t+=250;
+   hold(-16,6000);
+   EqInt(f.Downs,1,"gap cancels pending dwell");
+   hold(-8,delay);
+   f.Teleport(501,501);
+   hold(-8,6000);
+   EqInt(f.Downs,1,"physical movement cancels");
+   hold(0,delay+600);
+   EqInt(f.Downs,2,"move and hover again");
+   c.DwellMs=0;
+   hold(-10,6000);
+   EqInt(f.Downs,2,"disabled dwell");
+  }
+ }
+
  static void DesktopGuideTravel(){
   var f=new FakeSink(960,540,new CursorBounds(-2160,-2033,5446,3753));
   var c=new HeadMouseController(f){UseTurnAxis=true};
@@ -101,6 +135,14 @@ class HeadMouseControllerTests {
    EqInt(f.X,point[2],"cross monitor gaps and reach target");
   }
   EqInt(f.Y,540,"primary center restored");
+  Check(c.SetGuide(new double[]{0,0,-40,20,30,-12,960,540,
+   5,25,-10,-2033,526,-1440, 12,22,2,290,1057,2603}),"side calibration accepted");
+  foreach(int yaw in new[]{-9,-15,-20}){
+   for(int i=0;i<45;i++){Push(c,yaw,12,0,t,true);t+=20;}
+   Check(f.X>=1920&&Math.Abs(f.Y-674)<=1,"right entry at natural pitch "+yaw);
+  }
+  for(int i=0;i<40;i++){Push(c,-20,2,0,t,true);t+=20;}
+  EqInt(f.Y,1057,"right bottom edge");
   EqInt(f.Downs,0,"desktop sweep sends no click");
  }
 

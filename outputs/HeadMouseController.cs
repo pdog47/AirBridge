@@ -123,6 +123,42 @@ public sealed class HeadMouseController {
 
  readonly HeadMouseMotion motion=new HeadMouseMotion();
  public bool UseTurnAxis { set { motion.UseTurnAxis=value; } }
+ public bool Precision {set{motion.Precision=value;}}
+ int dwellMs,anchorX,anchorY;
+ long dwellSince,lastDwell;
+ bool anchored,waitingForMove;
+ long settleUntil;
+ public int DwellPercent {get;private set;}
+ public int DwellMs {
+  set{if(value!=dwellMs){dwellMs=value>=500&&value<=5000?value:0;CancelDwell();}}
+ }
+ public Func<bool> DwellBlocked;
+ void CancelDwell(){
+  anchored=false;waitingForMove=true;DwellPercent=0;
+ }
+ void Hover(long now,int x,int y){
+  if(dwellMs==0||DwellBlocked!=null&&DwellBlocked()){CancelDwell();return;}
+  if(now-lastDwell>160||now<lastDwell)CancelDwell();
+  lastDwell=now;
+  if(!anchored)settleUntil=now+400;
+  if(now<settleUntil){
+   anchored=true;anchorX=x;anchorY=y;return;
+  }
+  long dx=x-anchorX,dy=y-anchorY;
+  int radius=waitingForMove?22:9;
+  if(!anchored||dx*dx+dy*dy>radius*radius){
+   if(anchored)waitingForMove=false;
+   anchored=true;anchorX=x;anchorY=y;dwellSince=now;DwellPercent=0;
+   return;
+  }
+  if(waitingForMove)return;
+  DwellPercent=(int)((now-dwellSince)*100/dwellMs);
+  if(DwellPercent<100)return;
+  CancelDwell();
+  anchored=true;anchorX=x;anchorY=y;settleUntil=now;
+  int cx,cy;
+  if(TryRead(out cx,out cy)&&cx==x&&cy==y)PerformClick();
+ }
  public bool SetGuide(double[] g){return motion.SetGuide(g);}
  public CursorBounds[] Displays;
  // Keep the filter in continuous desktop coordinates across monitor gaps.
@@ -176,6 +212,7 @@ public sealed class HeadMouseController {
  }
 
  public void Reset() {
+  CancelDwell();
   tilt.Reset();
   if (tilt.Armed) tilt.Disarm();
   motion.Reset();
@@ -240,6 +277,7 @@ public sealed class HeadMouseController {
   }
 
   bool physical=hasExpected&&(curX!=expectedX||curY!=expectedY);
+  if(space||clutch||physical||gap)CancelDwell();
   if (physical) {
    bool wasHeld=clutch||frozen;
    Suppress(nowMs,wasHeld);
@@ -263,6 +301,7 @@ public sealed class HeadMouseController {
 
   if (tilt.Armed) tilt.Disarm();
   Steer(packet,nowMs,wpods,pitch,right,curX,curY);
+  if(!physical&&!gap)Hover(nowMs,expectedX,expectedY);
  }
 
  bool QuerySpace() {
@@ -342,6 +381,7 @@ public sealed class HeadMouseController {
    }
    Clamp(ref nx,ref ny);
    if (SafeMove(nx,ny)) { curX=nx; curY=ny; }
+   else CancelDwell();
   }
   expectedX=curX; expectedY=curY; hasExpected=true;
   AddHistory(nowMs,pitch,right,curX,curY);
@@ -349,6 +389,7 @@ public sealed class HeadMouseController {
  }
 
  void FailPacket() {
+  CancelDwell();
   tilt.Reset();
   if (tilt.Armed) tilt.Disarm();
   motion.Reset();

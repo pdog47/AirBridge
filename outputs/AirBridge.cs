@@ -11,13 +11,14 @@ using System.IO;
 // Each target waits for a deliberate Space release and fresh tracker samples.
 sealed class DesktopGuide:Form {
  readonly Rectangle[] screens=Screen.AllScreens.Select(s=>s.Bounds).ToArray();
- readonly string[] names={"CENTER","FAR LEFT","FAR RIGHT","TOP","BOTTOM"};
+ readonly string[] names={"CENTER","FAR LEFT","FAR RIGHT","TOP","BOTTOM","LEFT • TOP","LEFT • BOTTOM","RIGHT • TOP","RIGHT • BOTTOM"};
  readonly Label prompt=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter};
  readonly Stopwatch clock=Stopwatch.StartNew();
  readonly Queue<Tuple<long,double,double>> recent=new Queue<Tuple<long,double,double>>();
- public readonly double[] Values=new double[8];
+ public readonly double[] Values;
  int step;
  public DesktopGuide(){
+  Values=new double[screens.Length>1?20:8];
   FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
   TopMost=true;ShowInTaskbar=false;Size=new Size(304,146);
   BackColor=Color.FromArgb(15,37,62);ForeColor=Color.White;
@@ -28,13 +29,18 @@ sealed class DesktopGuide:Form {
  void PlaceTarget(){
   var p=Screen.PrimaryScreen.Bounds;
   Values[6]=p.Left+p.Width/2;Values[7]=p.Top+p.Height/2;
-  var b=step==0?p:step==1?screens.OrderBy(r=>r.Left).First():
-   step==2?screens.OrderByDescending(r=>r.Right).First():
+  bool left=step==1||step==5||step==6,right=step==2||step==7||step==8;
+  var b=step==0?p:left?screens.OrderBy(r=>r.Left).First():
+   right?screens.OrderByDescending(r=>r.Right).First():
    step==3?screens.OrderBy(r=>r.Top).First():screens.OrderByDescending(r=>r.Bottom).First();
-  Location=new Point(step==1?b.Left:step==2?b.Right-Width:b.Left+(b.Width-Width)/2,
-    step==3?b.Top:step==4?b.Bottom-Height:b.Top+(b.Height-Height)/2);
+  if(Values.Length==20&&(left||right)){
+   int i=left?8:14;
+   Values[i+3]=b.Top;Values[i+4]=b.Bottom-1;Values[i+5]=b.Left+b.Width/2;
+  }
+  Location=new Point(left?b.Left:right?b.Right-Width:b.Left+(b.Width-Width)/2,
+    step==3||step==5||step==7?b.Top:step==4||step==6||step==8?b.Bottom-Height:b.Top+(b.Height-Height)/2);
   recent.Clear();
-  prompt.Text=(step+1)+" / 5     "+names[step]+"\n\nTurn your head toward this target.\nHold steady, then press Space.\nEsc cancels";
+  prompt.Text=(step+1)+" / "+(Values.Length==20?9:5)+"     "+names[step]+"\n\nTurn your head toward this target.\nHold steady, then press Space.\nEsc cancels";
  }
  void Trim(){
   while(recent.Count>0&&clock.ElapsedMilliseconds-recent.Peek().Item1>240)recent.Dequeue();
@@ -50,8 +56,10 @@ sealed class DesktopGuide:Form {
   double x=recent.Select(v=>v.Item2).OrderBy(v=>v).ElementAt(recent.Count/2);
   double y=recent.Select(v=>v.Item3).OrderBy(v=>v).ElementAt(recent.Count/2);
   if(step==0){Values[0]=x;Values[1]=y;}
-  else Values[step+1]=step<=2?x:y;
-  if(++step==5)DialogResult=DialogResult.OK;
+  else if(step<=4)Values[step+1]=step<=2?x:y;
+  else Values[step<=6?step+4:step+8]=y;
+  if(Values.Length==20&&(step==1||step==2))Values[step==1?8:14]=y;
+  if(++step==(Values.Length==20?9:5))DialogResult=DialogResult.OK;
   else PlaceTarget();
  }
 }
@@ -382,6 +390,10 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  FormClosed+=(s,e)=>{tick.Stop();popup.Dispose();};
  sound=Action("Sound settings",197,464,165,OpenSettings);
  Icon=MakeIcon();LoadRoutePrefs();macros=new Macros(Icon,OpenHome);dialHwnd=Handle;headDial=new HeadDialController(this);macros.BindDial(headDial);macros.HeadMouseState=OnHeadMouseNotice;macros.HeadMouseHotkey=RegisterHeadMouseHotkey;home=new Home(Icon,Connect,DisconnectPc,()=>{external=true;RefreshAudio(true);},()=>{external=false;RefreshAudio(true);},automatic,OpenMacros,SetListen);home.SyncListen(budState.Mode,BudModes.Label(budState.Mode));tray.Icon=Icon;tray.Text=Text;
+ home.StartTracking=macros.ToggleTracker;home.ToggleMouse=ToggleHeadMouse;
+ home.Calibrate=StartHeadMouseCalibration;home.OpenDial=ToggleHeadDial;
+ home.Configure=macros.ConfigureMouse;home.ApplyPointer();
+ home.RefreshMouse=()=>home.SyncMouse(macros.Tracking,macros.TrackerReady,macros.HeadMouseOn,calibrating,macros.TrackerNote);
  tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ShowPanel();};
  var menu=new ContextMenuStrip();menu.Items.Add("Home",null,(s,e)=>OpenHome());menu.Items.Add("Gestures && macros",null,(s,e)=>OpenMacros());
  menu.Items.Add("Head Dial (Ctrl+Alt+D)",null,(s,e)=>ToggleHeadDial());menu.Items.Add("Head Dial demo",null,(s,e)=>OpenHeadDialDemo());
@@ -454,7 +466,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
     }
     try{
      File.WriteAllLines(GuidePath,new[]{layout,string.Join(",",Array.ConvertAll(guide.Values,v=>v.ToString("R",CultureInfo.InvariantCulture)))});
-     ExplainHeadMouse("Desktop calibrated. Turn on Head Mouse from the tray.");
+     ExplainHeadMouse("Desktop calibrated. Enable Head Mouse on Home.");
     }catch(Exception){ExplainHeadMouse("Calibration could not be saved. Check folder permissions.");}
    }finally{macros.GuideSample=null;calibrating=false;SyncHeadMouseUi();}
   }
@@ -616,7 +628,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.12.0")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.13.0")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

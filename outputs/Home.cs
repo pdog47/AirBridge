@@ -4,6 +4,56 @@ using System.Windows.Forms;
 using System.Diagnostics;
 
 class Home:Form {
+ Button mouseButton,trackerButton,calibrateButton;
+ Label mouseStatus;
+ CheckBox precision,dwell;
+ NumericUpDown delay;
+ public Action StartTracking,ToggleMouse,Calibrate,OpenDial;
+ public Action<bool,bool,int> Configure;
+ public Action RefreshMouse;
+ string mousePrefs=System.IO.Path.Combine(Application.StartupPath,"AirBridge.pointer.txt");
+ public void ApplyPointer(){
+  if(Configure!=null)Configure(precision.Checked,dwell.Checked,(int)(delay.Value*1000));
+ }
+ public void SyncMouse(bool tracking,bool ready,bool on,bool calibrating,string note){
+  trackerButton.Text=tracking?"Stop tracker":"Start tracker";
+  trackerButton.Enabled=ready&&!calibrating;
+  mouseButton.Text=on?"Stop Head Mouse":"Enable Head Mouse";
+  mouseButton.BackColor=on?Color.FromArgb(152,54,47):accent;
+  mouseButton.Enabled=calibrateButton.Enabled=!calibrating;
+  mouseStatus.Text=note;
+ }
+ void PointerCard(Panel panel){
+  Write(panel,"Head Mouse",18,10,190,34,22,true);
+  mouseStatus=Write(panel,"Start tracking to use your AirPods as a pointer.",210,8,460,42,13,false);
+  trackerButton=Btn(panel,"Start tracker",18,57,174,()=>StartTracking());
+  calibrateButton=Btn(panel,"Calibrate screens",202,57,188,()=>Calibrate());
+  mouseButton=Btn(panel,"Enable Head Mouse",400,57,268,()=>ToggleMouse());
+  mouseButton.BackColor=accent;mouseButton.ForeColor=Color.White;
+  precision=new CheckBox{Bounds=new Rectangle(18,108,185,30),Text="Precision mode",Checked=true};
+  dwell=new CheckBox{Bounds=new Rectangle(210,108,140,30),Text="Dwell click"};
+  delay=new NumericUpDown{Bounds=new Rectangle(450,111,75,28),Minimum=.5m,Maximum=5,Increment=.1m,DecimalPlaces=1,Value=1.5m,AccessibleName="Hover time in seconds"};
+  panel.Controls.AddRange(new Control[]{precision,dwell,delay});
+  Write(panel,"Hover for",370,108,78,30,14,false);
+  Write(panel,"seconds",536,108,112,30,14,false);
+  Write(panel,"Steady small movements",18,138,184,26,13,false);
+  Write(panel,"Hold still to click once. Move away to click again.",210,138,456,26,13,false);
+  Write(panel,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",18,174,480,36,13,true);
+  Btn(panel,"Head Dial",528,172,140,()=>OpenDial());
+  try{
+   if(System.IO.File.Exists(mousePrefs)){
+    var values=System.IO.File.ReadAllLines(mousePrefs);
+    delay.Value=int.Parse(values[0])/1000m;precision.Checked=bool.Parse(values[1]);
+   }
+  }catch{mouseStatus.Text="Using default pointer settings.";}
+  EventHandler save=(s,e)=>{
+   ApplyPointer();
+   try{System.IO.File.WriteAllLines(mousePrefs,new[]{((int)(delay.Value*1000)).ToString(),precision.Checked.ToString()});}
+   catch{mouseStatus.Text="Could not save pointer settings.";}
+  };
+  precision.CheckedChanged+=save;delay.ValueChanged+=save;
+  dwell.CheckedChanged+=(s,e)=>ApplyPointer();
+ }
  Label state,buds,route,mic,format,ear,history,listenNote;
  Button link,drop,usb,air,settings,updates,both,leftOnly,rightOnly,gestures;
  bool offer;
@@ -34,7 +84,7 @@ class Home:Form {
  setListen=listenMode;
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
  ClientSize=new Size(740,700);
- Write(this,"Home",25,14,160,44,29,true);
+ Write(this,"Home",25,14,114,44,29,true);
  gestures=Btn(this,"Gestures && macros",300,19,210,macros);
  settings=Btn(this,"Sound settings",530,19,184,OpenSettings);
  var top=Card(26,72,688,96);top.BackColor=Color.FromArgb(224,239,253);
@@ -62,9 +112,23 @@ class Home:Form {
  rightOnly=Btn(listen,"Right only",318,36,140,()=>setListen(BudListen.SoloRight));
  listenNote=Write(listen,"Manual preference. Windows cannot mute one bud.",470,36,200,36,13,false);
  PaintListen(BudListen.Both);
+ var pointer=Card(26,182,688,224);PointerCard(pointer);
+ var more=Btn(this,"Audio controls",144,19,144,()=>{});
+ bool audioPage=false;
+ int upper=p.Top,lower=listen.Bottom-p.Height;
+ Action page=()=>{
+  pointer.Visible=!audioPage;
+  p.Top=q.Top=audioPage?upper:lower;
+  r.Visible=t.Visible=listen.Visible=audioPage;
+  more.Text=audioPage?"Head Mouse":"Audio controls";
+ };
+ more.Click+=(s,e)=>{audioPage=!audioPage;page();};
+ page();
  history=Write(this,"",26,610,692,36,13,false);history.AutoEllipsis=false;
  updates=Btn(this,"Check for updates",26,652,210,()=>Updates.Show(this));
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
+ upper=pointer.Top;lower=listen.Bottom-p.Height;
+ clock.Tick+=(s,e)=>{if(RefreshMouse!=null)RefreshMouse();};
  clock.Tick+=(s,e)=>{meter.Value=monitor.Read(id);format.Text=monitor.format;};
  VisibleChanged+=(s,e)=>clock.Enabled=Visible;
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
@@ -87,6 +151,7 @@ class Home:Form {
  int n=0;
  n+=UiFit.Check(drop);n+=UiFit.Check(link);
  n+=UiFit.Check(gestures);
+ n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
  settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";
  n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);

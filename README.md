@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.13.0
+
+Home now has tracker, calibration, Head Mouse, precision, dwell click and Head Dial controls. Audio controls opens the listening and ear detection settings. For improved vertical alignment on side displays, run Calibrate screens again. See the [pointer settings](outputs/README.md) for dwell timing and cancellation.
+
 ## Release 0.12.0
 
 With WPods running, choose Calibrate Head Mouse in the tray. Turn your head toward each of five targets and press Space when steady. The guide covers the primary center and the outer edges of the Windows desktop. Turn Head Mouse on after calibration. Recalibrate after changing display layout. Camera mode remains optional.

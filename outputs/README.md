@@ -1,6 +1,10 @@
-﻿# AirBridge 0.12.0 for Windows 11 x64
+﻿# AirBridge 0.13.0 for Windows 11 x64
 
 ## Head Mouse
+
+On Home, choose Start tracker, Calibrate screens, then Enable Head Mouse. With WPods and multiple screens, press Space at each of nine targets. The last four measure the upper and lower edges of the side screens. Existing five-point profiles still load. Recalibrate once for the new side corrections.
+
+Precision mode smooths small movements. Dwell click is optional and starts off each run. Set Hover for to 0.5–5 seconds (default 1.5). After steering starts, move more than 22 pixels, then stay within 9 pixels of a point. The bar beside the pointer fills before a single left click. Move away to cancel or move more than 22 pixels after clicking to rearm. A manual mouse move, tracking interruption, held mouse button, modifier or Space cancels the countdown. Test on an empty part of the desktop first. Ctrl+Alt+H stops Head Mouse. AirBridge.pointer.txt stores precision and delay.
 
 Head Mouse moves the Windows pointer with your head. Hold Space to freeze the pointer, tilt your head right and back to send one left click, then release Space to steer again. It is opt-in for each run: the tray menu has Head Mouse (off), the setting is not saved, and it starts off after every restart.
 
@@ -10,7 +14,7 @@ To enable, face forward, then right-click the tray icon and choose Head Mouse (o
 
 Hold Space to freeze the pointer and get ready to click. The pointer holds its point; if a quick right swing already slipped the pointer, it steps back to where the pointer was before that swing. With Space held, a right head tilt and back sends one left click at the held point. Another tilt can click again once the detector resets. Release Space to steer again. Any tilt still in progress on release is cancelled and does not click, and steering resumes from where your head rests then without a jump. Space is read as a normal key, so the program you are typing in still receives it.
 
-With WPods, start the tracker and choose Calibrate Head Mouse from the tray. Steering stops. Face the center of your primary screen, then the far left, far right, top and bottom of the entire desktop as each target appears. Hold steady and press Space at each one. Esc cancels. Turn Head Mouse on after calibration. AirBridge saves AirBridge.headmouse.desktop.txt beside the app. Recalibrate after changing the display layout. External trackers retain the six-second sweep.
+WPods calibration pauses steering. Press Esc to cancel. The profile is saved in AirBridge.headmouse.desktop.txt beside the app. Recalibrate after display layout changes. External trackers retain the six-second sweep.
 
 While Head Mouse is on, the tilt, double nod, shake, nod down and nod up shortcuts are paused, so a movement is not also a gesture. Wear-sensor actions stay separate. Head Mouse and Head Dial do not run together. Turning on Head Mouse closes Head Dial, and Head Dial will not open while Head Mouse is on.
 
@@ -69,7 +73,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.12.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.13.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

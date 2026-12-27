@@ -86,12 +86,17 @@ class HeadMouseMotion {
  double posX, posY, targetX, targetY;
  int roundX, roundY;
  double[] guide;
+ public bool Precision;
  public int AbsoluteX {get{return roundX;}}
  public int AbsoluteY {get{return roundY;}}
  public bool Absolute {get{return hasRange&&seeded&&screenW>0&&screenH>0;}}
  // Center turn, center pitch, left, right, top, bottom, primary center X/Y.
  public bool SetGuide(double[] g) {
-  if(g==null||g.Length!=8)return false;
+  if(g==null||(g.Length!=8&&g.Length!=20))return false;
+  for(int i=8;i<g.Length;i+=6){
+   for(int k=i;k<i+6;k++)if(double.IsNaN(g[k])||double.IsInfinity(g[k]))return false;
+   if(!Straddles(g[i],g[i+1],g[i+2])||g[i+3]>=g[i+4])return false;
+  }
   for(int i=0;i<8;i++)if(double.IsNaN(g[i])||double.IsInfinity(g[i])||(i<6&&Bad(g[i])))return false;
   if(!Straddles(g[0],g[2],g[3])||!Straddles(g[1],g[4],g[5]))return false;
   if(g[6]<screenLeft||g[6]>=screenLeft+screenW||g[7]<screenTop||g[7]>=screenTop+screenH)return false;
@@ -223,7 +228,7 @@ class HeadMouseMotion {
   else if (owedY<-MaxOwedPx) owedY=-MaxOwedPx;
 
   double seconds=elapsed/1000.0;
-  double alpha=1.0-Math.Exp(-elapsed/SmoothMs);
+  double alpha=1.0-Math.Exp(-elapsed/(Precision&&Math.Abs(owedX)+Math.Abs(owedY)<30?95:SmoothMs));
   double payX=owedX*alpha, payY=owedY*alpha;
   double speed=Math.Sqrt(payX*payX+payY*payY)/seconds;
   if (speed>MaxPixelsPerSec) {
@@ -280,6 +285,20 @@ class HeadMouseMotion {
   if(guide!=null){
    tx=MapAxis(Wrap180(right),guide[0],guide[2],guide[3],screenLeft,guide[6],screenLeft+screenW-1);
    ty=MapAxis(up,guide[1],guide[4],guide[5],screenTop,guide[7],screenTop+screenH-1);
+   if(guide.Length==20){
+    // Blend from the primary reference to the side display's own pitch curve.
+    int i=tx<guide[6]?8:14;
+    double span=guide[i+5]-guide[6];
+    if(Math.Abs(span)>1){
+     // Complete the transition by the inner edge, before entering that display.
+     double edge=2*guide[i+5]-(i==8?screenLeft:screenLeft+screenW);
+     if((edge-guide[6])*span>0)span=edge-guide[6];
+     double weight=Math.Max(0,Math.Min(1,(tx-guide[6])/span));
+     double top=guide[i+3],bottom=guide[i+4];
+     double local=MapAxis(up,guide[i],guide[i+1],guide[i+2],top,(top+bottom)/2,bottom);
+     ty+=(local-ty)*weight;
+    }
+   }
   }
   // The dead zone holds the target against resting jitter; the lag below keeps
   // gliding toward the held target every sample, so the pointer always reaches
@@ -288,7 +307,10 @@ class HeadMouseMotion {
   if (Math.Abs(tx-targetX)>PosDeadZonePx||tx==screenLeft||tx==screenLeft+screenW-1) targetX=tx;
   if (Math.Abs(ty-targetY)>PosDeadZonePx||ty==screenTop||ty==screenTop+screenH-1) targetY=ty;
 
-  double alpha=1.0-Math.Exp(-elapsed/PosSmoothMs);
+  // Dampen small corrections without slowing a cross-screen turn.
+  double error=Math.Max(Math.Abs(targetX-posX),Math.Abs(targetY-posY));
+  double smooth=Precision?PosSmoothMs+85*Math.Max(0,1-error/90):PosSmoothMs;
+  double alpha=1.0-Math.Exp(-elapsed/smooth);
   double stepX=(targetX-posX)*alpha, stepY=(targetY-posY)*alpha;
   // Scale travel time to each dimension. Limit catch-up after a delayed frame.
   double seconds=Math.Min(elapsed,40)/1000.0;
