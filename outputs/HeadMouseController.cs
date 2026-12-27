@@ -117,7 +117,7 @@ public sealed class HeadMouseController {
 
  struct Spot {
   public long Ms;
-  public double Pitch, Right;
+  public double Pitch, Right,Turn;
   public int X, Y;
  }
 
@@ -126,6 +126,7 @@ public sealed class HeadMouseController {
  public bool Precision {set{motion.Precision=value;}}
  int dwellMs,anchorX,anchorY;
  long dwellSince,lastDwell;
+ long excursion=-1;
  bool anchored,waitingForMove;
  long settleUntil;
  public int DwellPercent {get;private set;}
@@ -133,8 +134,30 @@ public sealed class HeadMouseController {
   set{if(value!=dwellMs){dwellMs=value>=500&&value<=5000?value:0;CancelDwell();}}
  }
  public Func<bool> DwellBlocked;
+ long lastVoice=-1000;
+ public bool VoiceClick(long now){
+  if(!hasExpected||!hasStamp||now<lastStamp||now-lastStamp>150||now-lastVoice<850||
+     clutch||frozen||QuerySpace()||dwellMs!=0||(DwellBlocked!=null&&DwellBlocked()))return false;
+  int x,y;
+  if(!TryRead(out x,out y)||x!=expectedX||y!=expectedY)return false;
+  // Ignore speech during a sweep or just after an external pointer move.
+  long newer=now;
+  if(history.Count==0)return false;
+  Spot latest=history[history.Count-1];
+  for(int i=history.Count-1;i>=0;i--){
+   var p=history[i];long dx=x-p.X,dy=y-p.Y;
+   if(newer-p.Ms>150||dx*dx+dy*dy>24*24)return false;
+   // A monitor edge can pin the cursor while the head is still turning.
+   if(Math.Abs(Wrap180(latest.Turn-p.Turn))>5||Math.Abs(latest.Pitch-p.Pitch)>5)return false;
+   if(now-p.Ms>=180){
+    lastVoice=now;PerformClick();return true;
+   }
+   newer=p.Ms;
+  }
+  return false;
+ }
  void CancelDwell(){
-  anchored=false;waitingForMove=true;DwellPercent=0;
+  anchored=false;waitingForMove=true;DwellPercent=0;excursion=-1;
  }
  void Hover(long now,int x,int y){
   if(dwellMs==0||DwellBlocked!=null&&DwellBlocked()){CancelDwell();return;}
@@ -145,8 +168,19 @@ public sealed class HeadMouseController {
    anchored=true;anchorX=x;anchorY=y;return;
   }
   long dx=x-anchorX,dy=y-anchorY;
-  int radius=waitingForMove?22:9;
-  if(!anchored||dx*dx+dy*dy>radius*radius){
+  long distance=dx*dx+dy*dy;
+  int radius=waitingForMove?28:18;
+  // Let the steering filter settle before fixing the center of the dwell.
+  if(!waitingForMove&&now-dwellSince<=140&&distance<=18*18){
+   anchorX=x;anchorY=y;return;
+  }
+  // Brief tremors pause the countdown. Never fire while outside the target.
+  if(!waitingForMove&&distance>18*18&&distance<=28*28){
+   if(excursion<0)excursion=now;
+   if(now-excursion<=250)return;
+  }
+  if(excursion>=0){dwellSince+=now-excursion;excursion=-1;}
+  if(!anchored||distance>radius*radius){
    if(anchored)waitingForMove=false;
    anchored=true;anchorX=x;anchorY=y;dwellSince=now;DwellPercent=0;
    return;
@@ -384,7 +418,8 @@ public sealed class HeadMouseController {
    else CancelDwell();
   }
   expectedX=curX; expectedY=curY; hasExpected=true;
-  AddHistory(nowMs,pitch,right,curX,curY);
+  double turn=wpods?BitConverter.ToDouble(packet,40)-BitConverter.ToDouble(packet,24):right;
+  AddHistory(nowMs,pitch,right,turn,curX,curY);
   Stamp(nowMs,wpods);
  }
 
@@ -445,8 +480,9 @@ public sealed class HeadMouseController {
   catch { }
  }
 
- void AddHistory(long nowMs, double pitch, double right, int x, int y) {
+ void AddHistory(long nowMs, double pitch, double right,double turn, int x, int y) {
   Spot spot;
+  spot.Turn=turn;
   spot.Ms=nowMs; spot.Pitch=pitch; spot.Right=right; spot.X=x; spot.Y=y;
   history.Add(spot);
   if (history.Count>HistoryCapacity) history.RemoveAt(0);

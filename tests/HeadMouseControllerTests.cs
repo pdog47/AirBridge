@@ -18,6 +18,7 @@ class HeadMouseControllerTests {
   MovesAndBounds();
   DesktopGuideTravel();
   DwellChecks();
+  VoiceChecks();
   FastLookCatchUp();
   CleanTiltOnce();
   PreTriggerTarget();
@@ -88,7 +89,40 @@ class HeadMouseControllerTests {
   Check(!g.Held&&g.StrayUps==0,"fresh tilt pairing clean");
  }
 
+ static void VoiceChecks(){
+  var f=new FakeSink(500,500);
+  var c=new HeadMouseController(f);
+  Start(c,true);
+  Check(!c.VoiceClick(30),"voice ignores startup");
+  for(int t=40;t<=300;t+=20)Push(c,0,0,0,t,true);
+  Check(c.VoiceClick(301),"voice accepts settled aim");
+  Check(!c.VoiceClick(302),"voice repeat suppressed");
+  Check(!c.VoiceClick(1500),"voice rejects stale tracker");
+  for(int t=1600;t<=2000;t+=20)Push(c,0,0,0,t,true);
+  c.DwellBlocked=()=>true;
+  Check(!c.VoiceClick(2001),"voice respects held buttons");
+  c.DwellBlocked=null;
+  f.Teleport(100,100);
+  Check(!c.VoiceClick(2002),"voice respects manual move");
+  for(int t=2020;t<=2400;t+=20)Push(c,(t-2020)*.2,0,0,t,true);
+  Check(!c.VoiceClick(2401),"voice rejects fast movement");
+  EqInt(f.Downs,1,"one voice click");
+  EqInt(f.Ups,1,"voice click paired");
+ }
+
  static void DwellChecks(){
+  var cursor=new FakeSink(500,500);
+  var mouse=new HeadMouseController(cursor){DwellMs=1000};
+  Start(mouse,true);
+  for(int t=40;t<700;t+=20)Push(mouse,0,0,0,t,true);
+  for(int t=700;t<1200;t+=20)Push(mouse,-8,0,0,t,true);
+  int before=mouse.DwellPercent;
+  for(int t=1200;t<1340;t+=20)Push(mouse,-9.1,0,0,t,true);
+  Check(before>0&&mouse.DwellPercent>before,"11px shift preserves dwell");
+  for(int t=1340;t<1440;t+=20)Push(mouse,-10.2,0,0,t,true);
+  Check(mouse.DwellPercent>=before,"brief tremor preserves progress");
+  for(int t=1440;t<2100;t+=20)Push(mouse,-8,0,0,t,true);
+  EqInt(cursor.Downs,1,"wobble followed by return clicks once");
   foreach(int delay in new[]{500,1500,5000}){
    var f=new FakeSink(500,500);
    var c=new HeadMouseController(f){DwellMs=delay};

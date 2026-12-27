@@ -7,7 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 
-// Non-activating countdown next to the cursor. It never receives a click.
+// Transparent, click-through ring centered on the pointer hotspot.
 sealed class HoverIndicator:Form {
  int percent;
  protected override bool ShowWithoutActivation {get{return true;}}
@@ -16,17 +16,21 @@ sealed class HoverIndicator:Form {
  }}
  public HoverIndicator(){
   FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
-  StartPosition=FormStartPosition.Manual;ClientSize=new Size(44,8);
-  BackColor=Color.FromArgb(19,41,64);Opacity=.92;DoubleBuffered=true;
+  StartPosition=FormStartPosition.Manual;ClientSize=new Size(42,42);
+  BackColor=TransparencyKey=Color.Magenta;DoubleBuffered=true;
  }
  public void Progress(int value){
   if(value<=0){if(Visible)Hide();return;}
-  var p=Cursor.Position;var b=Screen.FromPoint(p).Bounds;
-  Location=new Point(p.X+64<b.Right?p.X+16:p.X-60,p.Y+32<b.Bottom?p.Y+20:p.Y-24);
+  var p=Cursor.Position;
+  Location=new Point(p.X-21,p.Y-21);
   percent=value;if(!Visible)Show();Invalidate();
  }
  protected override void OnPaint(PaintEventArgs e){
-  e.Graphics.FillRectangle(percent>75?Brushes.Gold:Brushes.DeepSkyBlue,2,2,40*percent/100,4);
+  using(var outline=new Pen(Color.FromArgb(20,48,55),5))
+  using(var fill=new Pen(Color.FromArgb(44,235,122),3)){
+   e.Graphics.DrawEllipse(outline,4,4,34,34);
+   e.Graphics.DrawArc(fill,4,4,34,34,-90,percent*3.6f);
+  }
  }
 }
 class Motion {
@@ -169,6 +173,7 @@ partial class Macros:Form {
  timer.Tick+=(s,e)=>{
   Poll();
   int progress=HoverProgress;
+  if(progress<8)progress=0;
   if(progress>0&&indicator==null)indicator=new HoverIndicator();
   if(indicator!=null)indicator.Progress(progress);
  };timer.Start();
@@ -287,6 +292,10 @@ partial class Macros:Form {
  byte[] appliedPacket;
 #endif
  public bool HeadMouseOn{get{return headMouseOn;}}
+ public bool SayClick(){
+  return headMouseOn&&!testing&&until==0&&GuideSample==null&&headMouse!=null&&
+   time.ElapsedMilliseconds-received<=150&&headMouse.VoiceClick(time.ElapsedMilliseconds);
+ }
  public Action<bool,string> HeadMouseState;
  // Called before Head Mouse turns on. False means Ctrl+Alt+H did not register,
  // and Head Mouse stays off. Null is treated the same way.

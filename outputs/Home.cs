@@ -2,11 +2,97 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Diagnostics;
+using System.Speech.Recognition;
+
+// A local, closed grammar. No dictation, network calls or audio files.
+sealed class PointerVoice:IDisposable {
+ SpeechRecognitionEngine engine;
+ readonly Control ui;
+ readonly Action<string> command;
+ readonly Action failed;
+ readonly Stopwatch clock=Stopwatch.StartNew();
+ long last=-1000;
+ public PointerVoice(Control owner,Action<string> dispatch,Action stopped){
+  ui=owner;command=dispatch;failed=stopped;
+ }
+ public static SpeechRecognitionEngine CreateEngine(){
+  var speech=new SpeechRecognitionEngine(new System.Globalization.CultureInfo("en-US"));
+  try{
+   var grammar=new GrammarBuilder{Culture=speech.RecognizerInfo.Culture};
+   // Include similar sounds as rejection alternatives. A click-only grammar
+   // can assign high confidence to "quick" even when pronounced clearly.
+   grammar.Append(new Choices("click","mouse click","start tracker","calibrate screens","next point",
+    "cancel calibration","start mouse","stop mouse","stop listening",
+    "quick","pick","kick","clock","clip","flick","trick","sick","stick","tick","cliff","like","look"));
+   speech.LoadGrammar(new Grammar(grammar));
+   speech.EndSilenceTimeout=TimeSpan.FromMilliseconds(180);
+   return speech;
+  }catch{speech.Dispose();throw;}
+ }
+ public void Start(){
+  var current=engine=CreateEngine();
+  current.SpeechRecognized+=(s,e)=>{
+   var result=e.Result;
+   string word=result.Text.ToLowerInvariant();
+   switch(word){
+    case "click":case "mouse click":if(result.Confidence<.90f)return;break;
+    case "start tracker":case "calibrate screens":case "next point":case "cancel calibration":
+    case "start mouse":case "stop mouse":case "stop listening":if(result.Confidence<.80f)return;break;
+    default:return;
+   }
+   long at=clock.ElapsedMilliseconds;
+   Post(current,()=>{
+    if(clock.ElapsedMilliseconds-at>400||at-last<700)return;
+    last=at;command(word);
+   });
+  };
+  current.RecognizeCompleted+=(s,e)=>Post(current,failed);
+  current.SetInputToDefaultAudioDevice();
+  current.RecognizeAsync(RecognizeMode.Multiple);
+ }
+ void Post(SpeechRecognitionEngine source,Action task){
+  try{ui.BeginInvoke(new Action(()=>{if(engine==source&&!ui.IsDisposed)task();}));}
+  catch(InvalidOperationException){}
+ }
+ public void Dispose(){
+  var old=engine;engine=null;
+  if(old==null)return;
+  try{old.RecognizeAsyncCancel();}catch(InvalidOperationException){}
+  old.Dispose();
+ }
+}
 
 class Home:Form {
  Button mouseButton,trackerButton,calibrateButton;
  Label mouseStatus;
  CheckBox precision,dwell;
+ CheckBox voice,shortClick;
+ PointerVoice listener;
+ Label voiceNote;
+ public Action<string> VoiceCommand;
+ public bool Listening {get{return listener!=null;}}
+ public void StopListening(){voice.Checked=false;}
+ void Listen(){
+  if(listener!=null){listener.Dispose();listener=null;}
+  voiceNote.Text="Offline • default microphone";
+  if(!voice.Checked)return;
+  dwell.Checked=false;
+  try{
+   listener=new PointerVoice(this,word=>{
+    if(word=="click"&&!shortClick.Checked)return;
+    VoiceCommand(word=="mouse click"?"click":word);
+   },()=>{
+    StopListening();voiceNote.Text="Listening stopped. Check your microphone.";
+   });
+   listener.Start();
+   VoiceStatus();
+  }catch(Exception){
+   StopListening();voiceNote.Text="Check microphone access and US English speech.";
+  }
+ }
+ void VoiceStatus(){
+  if(Listening)voiceNote.Text="Mic on • say "+(shortClick.Checked?"“click”":"“mouse click”")+"\n“Stop listening” turns mic off";
+ }
  NumericUpDown delay;
  public Action StartTracking,ToggleMouse,Calibrate,OpenDial;
  public Action<bool,bool,int> Configure;
@@ -38,7 +124,15 @@ class Home:Form {
   Write(panel,"seconds",536,108,112,30,14,false);
   Write(panel,"Steady small movements",18,138,184,26,13,false);
   Write(panel,"Hold still to click once. Move away to click again.",210,138,456,26,13,false);
-  Write(panel,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",18,174,480,36,13,true);
+  voice=new CheckBox{Bounds=new Rectangle(18,173,123,32),Text="Voice click"};
+  panel.Controls.Add(voice);
+  shortClick=new CheckBox{Bounds=new Rectangle(144,173,145,32),Text="Allow “click”"};
+  panel.Controls.Add(shortClick);
+  shortClick.CheckedChanged+=(s,e)=>VoiceStatus();
+  voiceNote=Write(panel,"Offline • default microphone",290,169,230,42,13,false);
+  voice.CheckedChanged+=(s,e)=>Listen();
+  dwell.CheckedChanged+=(s,e)=>{if(dwell.Checked)StopListening();};
+  Disposed+=(s,e)=>{if(listener!=null)listener.Dispose();};
   Btn(panel,"Head Dial",528,172,140,()=>OpenDial());
   try{
    if(System.IO.File.Exists(mousePrefs)){
@@ -126,6 +220,7 @@ class Home:Form {
  page();
  history=Write(this,"",26,610,692,36,13,false);history.AutoEllipsis=false;
  updates=Btn(this,"Check for updates",26,652,210,()=>Updates.Show(this));
+ Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,652,465,36,13,true);
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  upper=pointer.Top;lower=listen.Bottom-p.Height;
  clock.Tick+=(s,e)=>{if(RefreshMouse!=null)RefreshMouse();};

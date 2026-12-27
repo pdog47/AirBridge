@@ -1,10 +1,18 @@
-﻿# AirBridge 0.13.0 for Windows 11 x64
+﻿# AirBridge 0.14.0 for Windows 11 x64
+
+## Voice click
+
+On Home, check Voice click to listen through the Windows default microphone. This uses the local US English Windows speech recognizer. Listening stays on while Home is hidden and while steering is stopped. Uncheck Voice click, say “stop listening”, enable Dwell click or exit AirBridge to release the mic. Voice starts off each launch. A separate USB or built-in mic is recommended because WPods stops tracking when AirPods call audio activates.
+
+After enabling voice, say “start tracker”, wait for motion, then say “start mouse”. Aim, settle briefly and say “mouse click” for a left click. Allow “click” also accepts the single word, with more risk of false clicks from speech or nearby audio. Try on an empty desktop first. Say “stop mouse” to stop steering. A moving pointer, stale signal, held mouse button, Space or modifier can block a click.
+
+For WPods calibration, say “calibrate screens”, then “next point” at each target or “cancel calibration” to exit. Start the mouse after finishing. Space and Esc still work.
 
 ## Head Mouse
 
 On Home, choose Start tracker, Calibrate screens, then Enable Head Mouse. With WPods and multiple screens, press Space at each of nine targets. The last four measure the upper and lower edges of the side screens. Existing five-point profiles still load. Recalibrate once for the new side corrections.
 
-Precision mode smooths small movements. Dwell click is optional and starts off each run. Set Hover for to 0.5–5 seconds (default 1.5). After steering starts, move more than 22 pixels, then stay within 9 pixels of a point. The bar beside the pointer fills before a single left click. Move away to cancel or move more than 22 pixels after clicking to rearm. A manual mouse move, tracking interruption, held mouse button, modifier or Space cancels the countdown. Test on an empty part of the desktop first. Ctrl+Alt+H stops Head Mouse. AirBridge.pointer.txt stores precision and delay.
+Precision mode smooths small movements. Dwell click is optional and starts off each run. Set Hover for to 0.5–5 seconds (default 1.5). After steering starts, move more than 28 pixels, then stay within 18 pixels of a point. A green ring around the pointer fills before a single left click. Brief movement within 28 pixels pauses progress for up to 250 ms. Move farther to cancel or move more than 28 pixels after clicking to rearm. A manual mouse move, tracking interruption, held mouse button, modifier or Space cancels the countdown. Test on an empty part of the desktop first. Ctrl+Alt+H stops Head Mouse. AirBridge.pointer.txt stores precision and delay.
 
 Head Mouse moves the Windows pointer with your head. Hold Space to freeze the pointer, tilt your head right and back to send one left click, then release Space to steer again. It is opt-in for each run: the tray menu has Head Mouse (off), the setting is not saved, and it starts off after every restart.
 
@@ -73,7 +81,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.13.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.14.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 

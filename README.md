@@ -11,6 +11,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.14.0
+
+Voice click uses the local Windows US English recognizer. Enable it on Home and say “mouse click” with the pointer settled. The [command list and microphone notes](outputs/README.md) cover hands-free calibration and stopping. Dwell click now uses a green ring around the pointer and tolerates brief movement.
+
 ## Release 0.13.0
 
 Home now has tracker, calibration, Head Mouse, precision, dwell click and Head Dial controls. Audio controls opens the listening and ear detection settings. For improved vertical alignment on side displays, run Calibrate screens again. See the [pointer settings](outputs/README.md) for dwell timing and cancellation.
