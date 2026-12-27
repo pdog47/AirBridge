@@ -95,19 +95,19 @@ class HeadDialLive {
   try {
    Eq(Look(c, -20, 0, 0, true), HeadDialMotion.PlayPause, "wpods look right is play");
    Eq(Look(c, 20, 0, 0, true), HeadDialMotion.Mute, "wpods look left is mute");
-   Eq(Look(c, 0, -20, 0, true), HeadDialMotion.VolumeUp, "chin up is volume up");
-   Eq(Look(c, 0, 20, 0, true), HeadDialMotion.VolumeDown, "chin down is volume down");
+   Eq(Look(c, 0, 20, 0, true), HeadDialMotion.VolumeUp, "chin up is volume up");
+   Eq(Look(c, 0, -20, 0, true), HeadDialMotion.VolumeDown, "chin down is volume down");
    Eq(Look(c, 0, 0, -20, true), HeadDialMotion.PlayPause, "wpods negative roll is right");
    Eq(Look(c, 0, 0, 20, true), HeadDialMotion.Mute, "wpods positive roll is left");
    Eq(Look(c, 20, 0, 0, false), -1, "external yaw alone does not aim");
    Eq(Look(c, 0, 0, 20, false), HeadDialMotion.PlayPause, "external positive roll is right");
    Eq(Look(c, 0, 0, -20, false), HeadDialMotion.Mute, "external negative roll is left");
-   Eq(Look(c, 0, -20, 0, false), HeadDialMotion.VolumeUp, "external chin up");
+   Eq(Look(c, 0, 20, 0, false), HeadDialMotion.VolumeUp, "external chin up");
    string[] names=new string[]{"up","next","play","down","previous","mute"};
    for (int slot=0; slot<6; slot++) {
     double yaw, pitch;
     Offset(slot*60.0, 20, out yaw, out pitch);
-    Eq(Look(c, -yaw, -pitch, 0, true), slot, "center "+names[slot]);
+    Eq(Look(c, -yaw, pitch, 0, true), slot, "center "+names[slot]);
    }
    Eq(Look(c, -20, 0, 0, true), HeadDialMotion.PlayPause, "pure right edge");
    Eq(Look(c, 20, 0, 0, true), HeadDialMotion.Mute, "pure left edge");
@@ -143,7 +143,7 @@ class HeadDialLive {
    c.OpenLive();
    Park(VisibleDial());
    c.Consume(0, 0, 0, 0, true);
-   c.Consume(0, -20, 0, 100, true);
+   c.Consume(0, 20, 0, 100, true);
    Eq(Highlight(VisibleDial()), HeadDialMotion.VolumeUp, "dwell highlight is the aim");
    Eq(c.Selected, -1, "dwell has not selected");
    Eq(c.Progress, 0, "arm sample has no progress yet");
@@ -151,19 +151,19 @@ class HeadDialLive {
    Eq(c.Selected, -1, "bad sample does not select");
    Eq(Highlight(VisibleDial()), HeadDialMotion.VolumeUp, "bad sample keeps the aim");
    Eq(taps.Count, 0, "bad sample sends nothing");
-   c.Consume(0, -20, 0, 500, true);
+   c.Consume(0, 20, 0, 500, true);
    Eq(c.Selected, -1, "mid dwell is not selected");
    Eq(c.Progress, 0.5, "progress at 400ms");
    Eq(Shown(VisibleDial()), 0.5, "wheel shows the dwell");
    Eq(Highlight(VisibleDial()), HeadDialMotion.VolumeUp, "mid dwell still aims up");
    int before=taps.Count;
-   c.Consume(0, -20, 0, 900, true);
+   c.Consume(0, 20, 0, 900, true);
    Eq(c.Selected, HeadDialMotion.VolumeUp, "dwell selects volume up");
    Eq(c.Progress, 1, "dwell completes");
    Eq(taps.Count, before+1, "dwell sends once");
    Eq(taps[taps.Count-1], HeadDialMotion.VolumeUp, "dwell action is volume up");
-   c.Consume(0, -20, 0, 1300, true);
-   c.Consume(0, 20, 0, 2000, true);
+   c.Consume(0, 20, 0, 1300, true);
+   c.Consume(0, -20, 0, 2000, true);
    Eq(taps.Count, before+1, "latch does not send again");
   } finally { c.Dispose(); }
  }
@@ -174,15 +174,15 @@ class HeadDialLive {
    c.OpenLive();
    Park(VisibleDial());
    c.Consume(0, 0, 0, 0, true);
-   c.Consume(0, -20, 0, 100, true);
+   c.Consume(0, 20, 0, 100, true);
    int before=taps.Count;
-   c.Consume(0, -20, 0, 900, true);
+   c.Consume(0, 20, 0, 900, true);
    Eq(taps.Count, before, "800ms gap does not select");
    Eq(c.Selected, -1, "gap leaves nothing selected");
    Eq(Highlight(VisibleDial()), -1, "gap clears the wheel");
-   c.Consume(0, -20, 0, 1000, true);
-   c.Consume(0, -40, 0, 1100, true);
-   for (long t=1200; t<=1900; t+=100) c.Consume(0, -40, 0, t, true);
+   c.Consume(0, 20, 0, 1000, true);
+   c.Consume(0, 40, 0, 1100, true);
+   for (long t=1200; t<=1900; t+=100) c.Consume(0, 40, 0, t, true);
    Eq(taps.Count, before+1, "fresh hold after a gap sends once");
    Eq(taps[taps.Count-1], HeadDialMotion.VolumeUp, "fresh hold is volume up");
    c.Close();
@@ -200,7 +200,7 @@ class HeadDialLive {
    Park(VisibleDial());
    before=taps.Count;
    c.Consume(0, 0, 0, 0, true);
-   c.Consume(0, -20, 0, 100, true);
+   c.Consume(0, 20, 0, 100, true);
    bool cleared=Until(1000, delegate { return Highlight(VisibleDial())<0&&c.Selected<0; });
    Eq(cleared, true, "silence clears the aim");
    Eq(taps.Count, before, "silence sends nothing");
@@ -216,7 +216,7 @@ class HeadDialLive {
    Park(form);
    int before=taps.Count;
    c.Consume(0, 0, 0, 0, true);
-   for (long t=100; t<=2000; t+=100) c.Consume(0, -20, 0, t, true);
+   for (long t=100; t<=2000; t+=100) c.Consume(0, 20, 0, t, true);
    Eq(c.Selected, -1, "demo head motion does not select");
    Eq(taps.Count, before, "demo head motion sends nothing");
    Pump(400);

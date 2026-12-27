@@ -36,7 +36,7 @@ Esc hides the wheel. Clicking another window hides it too. Press Ctrl+Alt+D agai
 
 If the tracker is quiet, the arrow keys, Enter, and a click still choose on the live wheel and still send the media key. Use the demo when you want the wheel with nothing sent. While the wheel is open, tilt, nod, and shake stay off so one motion is not also a macro. Wear-sensor actions stay separate. Head Dial does not change speaker or microphone routing.
 
-AirPods motion for this wheel was not rechecked on hardware, including which way a chin-down nod reads. A bad or stale sample cannot choose. One hold chooses once. The demo never sends keys.
+Head Dial uses the same live pitch sign as Head Mouse, so look up is up and chin down is down. AirPods motion for the wheel itself was not rechecked on hardware. A bad or stale sample cannot choose. One hold chooses once. The demo never sends keys.
 
 ## Hold to gesture
 

@@ -5,8 +5,9 @@ using System.Windows.Forms;
 // Live head dial. Does not open UDP 4242, register a hotkey, or change audio routes.
 // Packet samples are OpenTrack degrees: yaw, pitch, roll at offsets 24, 32, 40.
 // WPods left is yaw+roll (Motion tilt). Other sources use -roll. Positive is left.
-// Positive pitch is the nod-down axis (DirectionalNods, simulator +52). Chin-down on
-// hardware was not remeasured. HeadDialMotion wants +yaw right and +pitch up.
+// Raw tracker pitch on live WPods hardware is positive chin-up and negative chin-down,
+// the same live sign HeadMouseMotion and DirectionalNods use. HeadDialMotion wants
+// +yaw right and +pitch up, so right is -left and pitch passes through unchanged.
 // The first finite sample after Reset is neutral. Update returns -1, or an index
 // 0..5 once. A gap over StaleMs, time moving backward, or a silent stream calls
 // HeadDialMotion.Reset and cannot select. After a hit, coming back inside ExitDeg
@@ -46,7 +47,7 @@ class HeadDialController:IDisposable {
   if(Bad(yawDeg)||Bad(pitchDeg)||Bad(rollDeg))return -1;
   double left=wpods?yawDeg+rollDeg:-rollDeg;
   if(Bad(left))return -1;
-  return Feed(-left,-pitchDeg,nowMs);
+  return Feed(-left,pitchDeg,nowMs);
  }
  public int PushPacket(byte[] packet,long nowMs,bool wpods){
   if(packet==null||packet.Length!=48)return -1;

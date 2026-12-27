@@ -1,9 +1,10 @@
 using System;
 
-// Nod down / nod up. Push returns Down (0) for positive pitch, Up (1) for negative pitch, or -1.
-// Positive pitch is the bundled simulator nod (+52). Chin-down on hardware was not remeasured.
-// Returning to center is not a gesture. A second same-direction peak inside Motion's
-// 1550 ms window produces nothing, so Double nod stays with Motion.Push.
+// Nod down / nod up. Push returns Down (0) for negative pitch (chin down),
+// Up (1) for positive pitch (chin up), or -1. Raw tracker pitch on live WPods
+// hardware is positive chin-up and negative chin-down, the same live sign
+// HeadMouseMotion uses. Returning to center is not a gesture. A second same-direction
+// peak inside Motion's 1550 ms window produces nothing, so Double nod stays with Motion.Push.
 class DirectionalNods {
  public const int Down=0, Up=1;
  public int threshold=20;
@@ -53,6 +54,6 @@ class DirectionalNods {
  }
 
  void Begin(long t, int pitchSign){
-  stage=2;sign=pitchSign;pending=pitchSign>0?Down:Up;start=t;rest=-1;settled=-1;
+  stage=2;sign=pitchSign;pending=pitchSign>0?Up:Down;start=t;rest=-1;settled=-1;
  }
 }
