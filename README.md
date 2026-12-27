@@ -2,6 +2,8 @@
 
 Windows 11 x64 tray app for AirPods. [Controls and tracker notes](outputs/README.md).
 
+[Accessibility progress and AirPods-only test findings](accessibility/README.md)
+
 ## Build from a clean checkout
 
 Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Framework 4.x. Close an existing AirBridge instance before building.
