@@ -213,7 +213,14 @@ class Home:Form {
  Brand.Title(this,26,8,186);
  Btn(this,"\u2212",630,19,38,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
  Btn(this,"\u00d7",676,19,38,Hide).AccessibleName="Close to tray";
- Shown+=(s,e)=>Frost.Attach(this);
+ var tint=Write(this,"Opacity 72%",221,20,105,34,14,true);
+ var slider=new TrackBar{Minimum=55,Maximum=100,Value=72,TickStyle=TickStyle.None,AutoSize=false,
+  Bounds=new Rectangle(322,25,120,28),AccessibleName="Window opacity percent",BackColor=Brand.Mist,
+  Enabled=!SystemInformation.HighContrast};
+ if(SystemInformation.HighContrast)tint.Text="High contrast";
+ slider.ValueChanged+=(s,e)=>{tint.Text="Opacity "+slider.Value+"%";WindowTint.Set(slider.Value);};
+ Controls.Add(slider);
+ Shown+=(s,e)=>WindowTint.Attach(this,true);
 
  settings=Btn(this,"Sound settings",454,19,166,OpenSettings);
  var top=Card(26,79,688,96);top.BackColor=Color.FromArgb(218,242,231);

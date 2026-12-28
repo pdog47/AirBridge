@@ -414,7 +414,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  calibrateAirItem=new ToolStripMenuItem("Calibrate Air Mouse",null,(s,e)=>CalibrateMode(true));menu.Items.Add(calibrateAirItem);
  calibrateTimer.Tick+=(s,e)=>FinishHeadMouseCalibration();
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
- Brand.Round(this,24);Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{Frost.Attach(this);int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
+ Brand.Round(this,24);Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{WindowTint.Attach(this,false);int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
  FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();calibrateTimer.Stop();UnregisterDialHotkey();UnregisterHeadMouseHotkey();if(macros!=null){macros.StopHeadMouseQuiet();macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
@@ -777,7 +777,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.4")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.5")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

@@ -69,61 +69,19 @@ sealed class BudArt:Control {
  }
 }
 
-// Keep the compositor surface separate from WinForms' GDI child windows.
-// This window never activates, takes input or appears in the task switcher.
-sealed class Frost:Form {
- readonly Form front;
- [System.Runtime.InteropServices.DllImport("user32.dll")]
- static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
- [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
- static extern int DwmSetWindowAttribute(IntPtr h,int key,ref int value,int size);
- [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
- static extern int DwmExtendFrameIntoClientArea(IntPtr h,ref Insets margins);
- [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
- struct Insets {public int left,right,top,bottom;}
- protected override bool ShowWithoutActivation {get{return true;}}
- protected override CreateParams CreateParams {
-  get{var p=base.CreateParams;p.ExStyle|=0x08000000|0x80|0x20;return p;}
+// Composite the actual window directly against the desktop.
+static class WindowTint {
+ static double opacity=.72;
+ static Form tray,home;
+ public static void Attach(Form f,bool primary){
+  if(primary)home=f;else tray=f;
+  Apply(f);
  }
- protected override void WndProc(ref Message m){
-  if(m.Msg==0x84){m.Result=new IntPtr(-1);return;}
-  base.WndProc(ref m);
+ static void Apply(Form f){
+  if(f!=null&&!f.IsDisposed)f.Opacity=SystemInformation.HighContrast?1:opacity;
  }
- Frost(Form f){
-  front=f;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
-  StartPosition=FormStartPosition.Manual;BackColor=Color.Black;
-  TopMost=f.TopMost;Bounds=f.Bounds;
- }
- bool syncing;
- void Align(object sender,EventArgs e){
-  if(syncing||IsDisposed)return;
-  syncing=true;
-  try{
-   if(front.IsDisposed||!front.IsHandleCreated||!front.Visible||front.WindowState==FormWindowState.Minimized){Hide();return;}
-   var b=front.Bounds;
-   if(!Visible){Bounds=b;Show();}
-   SetWindowPos(Handle,front.Handle,b.X,b.Y,b.Width,b.Height,0x10|0x200);
-  }finally{syncing=false;}
- }
- public static void Attach(Form f){
-  if(SystemInformation.HighContrast)return;
-  Frost layer=null;
-  try{
-   const string key=@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-   if(object.Equals(Microsoft.Win32.Registry.GetValue(key,"EnableTransparency",1),0))return;
-   layer=new Frost(f);
-   int acrylic=3;var inset=new Insets{left=-1};
-   if(DwmSetWindowAttribute(layer.Handle,38,ref acrylic,4)!=0 ||
-      DwmExtendFrameIntoClientArea(layer.Handle,ref inset)!=0){
-    layer.Dispose();f.Opacity=.91;return;
-   }
-   Brand.Round(layer,24);
-   f.Opacity=.78;
-   f.VisibleChanged+=layer.Align;f.Activated+=layer.Align;
-   f.LocationChanged+=layer.Align;f.SizeChanged+=layer.Align;
-   f.HandleDestroyed+=(s,e)=>{if(!layer.IsDisposed)layer.Hide();};
-   f.Disposed+=(s,e)=>layer.Dispose();
-   layer.Align(null,EventArgs.Empty);
-  }catch(Exception){if(layer!=null)layer.Dispose();f.Opacity=1;}
+ public static void Set(int percent){
+  opacity=Math.Max(.55,Math.Min(1,percent/100.0));
+  Apply(home);Apply(tray);
  }
 }
