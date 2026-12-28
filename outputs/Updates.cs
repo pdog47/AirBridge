@@ -1312,7 +1312,7 @@ static class Updates {
   ok(TrySha256Digest("SHA256:" + hex64.ToUpperInvariant(), out parsedHex) && parsedHex == hex64, "digest case");
   ok(!TrySha256Digest("sha1:" + new string('a', 40), out parsedHex), "digest sha1");
   ok(!TrySha256Digest(hex64, out parsedHex), "digest bare");
-  ok(AssemblyAccepted("AirBridge", new Version(0, 17, 0, 0), "v0.17.1"), "asm ok");
+  ok(AssemblyAccepted("AirBridge", new Version(0, 17, 1, 0), "v0.17.1"), "asm ok");
   ok(!AssemblyAccepted("AirBridge", new Version(0, 11, 1, 0), "0.16.1"), "asm old");
   ok(!AssemblyAccepted("Other", new Version(0, 17, 0, 0), "0.17.1"), "asm name");
   ok(!AssemblyAccepted("airbridge", new Version(0, 17, 0, 0), "0.17.1"), "asm case");
