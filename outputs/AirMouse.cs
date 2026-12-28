@@ -58,7 +58,7 @@ sealed class AirMouseMap {
  }
  static double Reach(double v){
   // Gentle center for fine aiming, increasing gain near the limits.
-  return v*(.92+.32*Math.Min(1,Math.Abs(v)));
+  return v*(.85+.45*Math.Min(1,Math.Abs(v)));
  }
  static readonly Vector2[] signs={new Vector2(-1,-1),new Vector2(1,-1),new Vector2(1,1),new Vector2(-1,1)};
  public readonly Rectangle Screen;
@@ -145,6 +145,41 @@ sealed class AirMouseMap {
  }
 }
 
+
+// One Euro filter: heavy smoothing at rest (kills hand tremor), almost
+// no lag on a fast sweep (Wii-remote feel instead of robotic steps).
+// Pure and clock-fed so tests can drive it. Deadband holds a resting
+// hand still; a deliberate move larger than the deadband always passes.
+sealed class AirMouseFilter {
+ public const double MinCutoffHz=1.1;   // smoothing at rest
+ public const double Beta=0.006;        // cutoff gain per px/s of speed
+ public const double DerivativeCutoffHz=1.0;
+ public const double DeadbandPx=2.5;    // resting-hand drift guard
+ double x,y,dx,dy;long last;bool seeded;
+ public bool Seeded{get{return seeded;}}
+ public double X{get{return x;}}
+ public double Y{get{return y;}}
+ public void Reset(){seeded=false;dx=dy=0;}
+ public void Seed(double px,double py){x=px;y=py;dx=dy=0;seeded=true;last=-1;}
+ static double Alpha(double cutoffHz,double dtSeconds){
+  return 1.0-Math.Exp(-2*Math.PI*cutoffHz*dtSeconds);
+ }
+ public void Filter(long now,double targetX,double targetY,out double outX,out double outY){
+  if(!seeded||last<0||now<last||now-last>500){Seed(targetX,targetY);last=now;outX=x;outY=y;return;}
+  if(now==last){outX=x;outY=y;return;}
+  double dt=Math.Max(1,Math.Min(100,now-last))/1000.0;last=now;
+  double dist=Math.Sqrt((targetX-x)*(targetX-x)+(targetY-y)*(targetY-y));
+  double speed=Math.Sqrt(dx*dx+dy*dy);
+  if(dist<=DeadbandPx&&speed<40){dx*=0.8;dy*=0.8;outX=x;outY=y;return;}
+  double aD=Alpha(DerivativeCutoffHz,dt);
+  dx+=aD*((targetX-x)/dt-dx);dy+=aD*((targetY-y)/dt-dy);
+  double cutoff=MinCutoffHz+Beta*Math.Sqrt(dx*dx+dy*dy);
+  double a=Alpha(cutoff,dt);
+  x+=(targetX-x)*a;y+=(targetY-y)*a;
+  outX=x;outY=y;
+ }
+}
+
 // Corner verification: point at each virtual-desktop corner and prove the
 // mapped cursor lands in that corner's quadrant, bottom-right included.
 // A consistently opposite axis is inverted and gets flipped, then the
@@ -152,7 +187,7 @@ sealed class AirMouseMap {
 static class AirMouseVerify {
  // targets/mapped order: top-left, top-right, bottom-right, bottom-left.
  // Returns true only when every quadrant is right and bottom-right is
- // within a quarter-desktop of its target. flipX/flipY report an axis
+ // within an eighth-desktop of its target. flipX/flipY report an axis
  // that landed opposite on at least three corners.
  public static bool Evaluate(Rectangle screen,Point[] targets,Point[] mapped,
    out bool flipX,out bool flipY){
@@ -169,8 +204,8 @@ static class AirMouseVerify {
   }
   flipX=wrongX>=3;flipY=wrongY>=3;
   if(flipX||flipY||!quadrants)return false;
-  return Math.Abs(mapped[2].X-targets[2].X)<=screen.Width/4&&
-         Math.Abs(mapped[2].Y-targets[2].Y)<=screen.Height/4;
+  return Math.Abs(mapped[2].X-targets[2].X)<=screen.Width/8&&
+         Math.Abs(mapped[2].Y-targets[2].Y)<=screen.Height/8;
  }
 }
 
@@ -178,6 +213,11 @@ static class AirMouseVerify {
 // calibration packets. Phases: 0 choose bud, 1 wrist poses, 2 aim and
 // sensitivity, 3 corner verification, 4 verified and ready to save.
 sealed class AirMouseCalibration {
+ // Capture window and tremor tolerance: a natural pinch grip is never
+ // statue-still, so poses are a robust average of the last ~450 ms and
+ // only a real move (not tremor) is rejected.
+ public const long CaptureWindowMs=450;
+ public const double MaxSpread=0.055; // RMS pose delta, ~6 degrees
  readonly ICursorSink sink;
  readonly Rectangle screen;
  readonly CursorBounds[] displays;
@@ -192,6 +232,7 @@ sealed class AirMouseCalibration {
  Quaternion? previewBase;
  Quaternion settleSum;int settleCount;long settleStart=-1;
  long saturatedSince=-1;
+ readonly AirMouseFilter filter=new AirMouseFilter();
  AirMouseMap map;
  long last=-1000;
  public double LastYaw,LastPitch,LastRoll;
@@ -202,6 +243,9 @@ sealed class AirMouseCalibration {
  public char Bud {get;private set;}
  public string BudName {get{return AirMouseMap.BudLabel(Bud);}}
  public int VerifyStep {get;private set;}
+ // True when recent samples are steady enough that Space will capture.
+ public bool Steady {get;private set;}
+ public double Spread {get;private set;}
  public string Note {get;private set;}
  public Point VerifyTarget {get{return AirMouseMap.Target(screen,VerifyStep+1);}}
  public string Data {get{return AirMouseMap.Serialize(points)+(map==null?"":"|"+map.Horizontal+"|"+map.Vertical+"|"+(Bud==0?"-":Bud.ToString())+"|"+map.SignX+"|"+map.SignY);}}
@@ -223,7 +267,7 @@ sealed class AirMouseCalibration {
  }
  public void Restart(){
   points.Clear();recent.Clear();initial=null;map=null;last=-1000;
-  Phase=0;Bud=(char)0;VerifyStep=0;Note=null;HasMotion=false;
+  Phase=0;Bud=(char)0;VerifyStep=0;Note=null;HasMotion=false;Steady=false;Spread=0;filter.Reset();
   ResetPreview();
   CursorPoint=AirMouseMap.Target(screen,0);
  }
@@ -255,7 +299,7 @@ sealed class AirMouseCalibration {
    if(now-settleStart>=300&&settleCount>=4)
     previewBase=Quaternion.Normalize(settleSum);
   }
-  while(recent.Count>0&&now-recent.Peek().Item1>220)recent.Dequeue();
+  while(recent.Count>0&&now-recent.Peek().Item1>CaptureWindowMs)recent.Dequeue();
   recent.Enqueue(Tuple.Create(now,q));
   Point aim;
   if(map!=null)aim=map.Map(q);
@@ -265,11 +309,14 @@ sealed class AirMouseCalibration {
    // Soft gains: a comfortable wrist turn moves the ring about halfway
    // from center to edge instead of slamming a corner.
    var d=AirMouseMap.Delta(previewBase.Value,q);
-   double x=(d.X+d.Y)*4,y=d.Z*6;
+   // No vertical preview until the down pose is captured: in a tilted
+   // pinch the raw pitch sign can read inverted, and showing it makes
+   // the user compensate and capture an upside-down pose. The map
+   // learns vertical from the down pose itself.
+   double x=(d.X+d.Y)*4,y=0;
    if(Step==2){
     var axis=AirMouseMap.Delta(points[0],points[1]);
     x=Vector3.Dot(d,axis)/axis.LengthSquared();
-    d-=axis*(float)x;y=d.Z*6;
    }
    // Saturated at an edge for over 2.5 s in bud/wrist phases means the
    // baseline orientation was wrong; recenter on the current pose.
@@ -282,10 +329,11 @@ sealed class AirMouseCalibration {
    }else saturatedSince=-1;
    aim=AirMouseMap.Pixel(screen,x,y);
   }
-  double alpha=Fresh(now)?1-Math.Exp(-(now-last)/32.0):1;
+  if(!Fresh(now))filter.Reset();
   last=now;
-  CursorPoint=new Point((int)Math.Round(CursorPoint.X+(aim.X-CursorPoint.X)*alpha),
-                        (int)Math.Round(CursorPoint.Y+(aim.Y-CursorPoint.Y)*alpha));
+  double fx,fy;filter.Filter(now,aim.X,aim.Y,out fx,out fy);
+  CursorPoint=new Point((int)Math.Round(fx),(int)Math.Round(fy));
+  UpdateSteady(now);
   if(displays!=null){
    int px=CursorPoint.X,py=CursorPoint.Y;
    HeadMouseController.Project(displays,ref px,ref py);
@@ -293,18 +341,50 @@ sealed class AirMouseCalibration {
   }
   sink.MoveTo(CursorPoint.X,CursorPoint.Y);
  }
+ // Robust pose average over the capture window: two passes, second
+ // pass drops outlier samples, so tremor averages out instead of
+ // rejecting the capture. Spread is RMS delta from the mean.
+ Quaternion RobustAverage(out double spread,out long spanMs){
+  spread=0;spanMs=0;
+  // Settled suffix: samples since the last big move, so the previous
+  // pose never contaminates this one. Falls back to the whole window
+  // (which then reads as unsteady) if the suffix is too short.
+  var all=new List<Tuple<long,Quaternion>>(recent);
+  var newest=all[all.Count-1].Item2;
+  int start=all.Count-1;
+  while(start>0&&AirMouseMap.Delta(newest,all[start-1].Item2).Length()<=0.09f)start--;
+  if(all.Count-start<5||all[all.Count-1].Item1-all[start].Item1<180)start=0;
+  var first=all[start].Item2;
+  Quaternion sum=new Quaternion();int n=0;
+  for(int i=start;i<all.Count;i++){
+   var q=all[i].Item2;
+   sum+=Quaternion.Dot(first,q)<0?-q:q;n++;
+  }
+  var mean=Quaternion.Normalize(sum);
+  sum=new Quaternion();int kept=0;double squares=0;
+  for(int i=start;i<all.Count;i++){
+   var q=all[i].Item2;
+   double d=AirMouseMap.Delta(mean,q).Length();
+   if(d>0.09&&n>6)continue; // outlier: a flinch, not the pose
+   sum+=Quaternion.Dot(mean,q)<0?-q:q;kept++;squares+=d*d;
+  }
+  spread=kept>0?Math.Sqrt(squares/kept):0;
+  spanMs=all[all.Count-1].Item1-all[start].Item1;
+  return kept>0?Quaternion.Normalize(sum):mean;
+ }
+ void UpdateSteady(long now){
+  Steady=false;Spread=0;
+  if(!Fresh(now)||recent.Count<5)return;
+  double spread;long span;RobustAverage(out spread,out span);Spread=spread;
+  Steady=span>=180&&spread<=MaxSpread;
+ }
  string Average(long now,out Quaternion pose){
   pose=Quaternion.Identity;
   if(!Fresh(now))return "Waiting for AirPods motion";
-  if(recent.Count<4||now-recent.Peek().Item1<120)return "Hold steady for a moment and try again";
-  var first=recent.Peek().Item2;
-  Quaternion sum=new Quaternion();
-  foreach(var sample in recent){
-   var q=sample.Item2;
-   if(AirMouseMap.Delta(first,q).Length()>.025f)return "Hold the AirPod still and try again";
-   sum+=Quaternion.Dot(first,q)<0?-q:q;
-  }
-  pose=Quaternion.Normalize(sum);
+  if(recent.Count<5)return "Hold steady for a moment and try again";
+  double spread;long span;pose=RobustAverage(out spread,out span);Spread=spread;
+  if(span<180)return "Hold steady for a moment and try again";
+  if(spread>MaxSpread)return "Almost \u2014 hold still a moment, tremor is fine";
   return null;
  }
  public string Capture(long now){
@@ -313,7 +393,7 @@ sealed class AirMouseCalibration {
   if(Phase==2){
    if(!Fresh(now))return "Waiting for AirPods motion";
    Phase=3;VerifyStep=0;recent.Clear();
-   Note="Point at each corner target and press Space.";
+   Note="Point AT each corner like a remote. Ignore the ring.";
    return null;
   }
   Quaternion next;

@@ -46,7 +46,7 @@ static class AirMouseTests {
   for(int i=0;i<=320;i+=40)guide.Sample(i,0,0,0);
   check(sink.At==AirMouseMap.Target(screen,0),"live center after settle");
   guide.Sample(360,-12,5,0);
-  check(sink.At.X>-960&&sink.At.Y<420,"cursor moves before any capture");
+  check(sink.At.X>-960&&sink.At.Y==420,"no vertical preview before down pose");
   int moves=sink.Moves;
   guide.Sample(380,double.NaN,0,0);
   check(sink.Moves==moves,"invalid preview");
@@ -230,6 +230,38 @@ static class AirMouseTests {
    for(int i=40;i<=360;i+=40)g3.Sample(i,0,0,0);
    var c=AirMouseMap.Target(screen,0);
    check(Math.Abs(sink.At.X-c.X)<80,"settle skips pickup sample");
+  }
+  // One Euro filter: tremor attenuated, step settles, sweep low lag.
+  {
+   var f=new AirMouseFilter();double ox=0,oy=0;
+   for(int i=0;i<50;i++)f.Filter(i*20,100+(i%2==0?6:-6),100,out ox,out oy);
+   check(Math.Abs(ox-100)<2.5,"filter attenuates jitter");
+   var f2=new AirMouseFilter();
+   f2.Filter(0,0,0,out ox,out oy);
+   for(int i=1;i<=25;i++)f2.Filter(i*20,500,500,out ox,out oy);
+   check(Math.Abs(ox-500)<5,"filter step settles");
+   var f3=new AirMouseFilter();f3.Filter(0,0,0,out ox,out oy);
+   for(int i=1;i<=10;i++)f3.Filter(i*16,i*160,0,out ox,out oy);
+   check(ox>1400,"filter fast sweep low lag");
+   var f4=new AirMouseFilter();
+   for(int i=0;i<20;i++)f4.Filter(i*20,200+(i%2==0?1:-1),200,out ox,out oy);
+   check(Math.Abs(ox-200)<1.5,"filter deadband holds rest");
+  }
+  // Tremor capture: oscillating a few degrees in the pinch still captures,
+  // and the guide steady flag agrees.
+  {
+   var g4=new AirMouseCalibration(screen,sink);g4.ChooseBud('R');
+   long t=0;
+   for(int i=0;i<30;i++,t+=20)g4.Sample(t,(i%2==0?3:-3),(i%2==0?2:-2),0);
+   check(g4.Steady,"steady flag with tremor");
+   check(g4.Capture(t)==null&&g4.Step==1,"tremor capture accepted");
+   // Down pose with opposite pitch sign (tilted pinch): preview stays
+   // vertically neutral before capture, map still lands bottom.
+   for(int i=0;i<15;i++,t+=20)g4.Sample(t,-12,0,0);
+   check(g4.Capture(t)==null&&g4.Step==2,"tremor right capture");
+   for(int i=0;i<15;i++,t+=20)g4.Sample(t,0,8,0);
+   check(Math.Abs(sink.At.Y-AirMouseMap.Target(screen,0).Y)<60,"preview vertical neutral pre-down");
+   check(g4.Capture(t)==null&&g4.Phase==2,"opposite-sign down capture");
   }
   Console.WriteLine("Air Mouse "+checks+" checks, "+bad+" failed");
   return bad;

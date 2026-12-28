@@ -13,6 +13,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.17.7
+
+Air Mouse gets a Wii-remote feel: One Euro adaptive smoothing eats pinch-grip tremor at rest without lagging fast sweeps, in calibration and steering. Capture no longer demands statue-still: poses are a robust average of the last ~450 ms, tremor is accepted, and the guide ring/status show when you are steady enough for Space. The calibration preview no longer shows a vertical direction before the down pose is captured (a tilted pinch can read pitch inverted, which taught an upside-down pose); corner verification now says point AT the target and ignore the ring, and bottom-right must land within an eighth of the desktop.
+
 ## Release 0.17.6
 
 Air Mouse calibration preview can no longer pin itself in a corner: the preview baseline settles over the first samples after choosing a bud (skipping the pickup moment), preview gains are softer, and a ring saturated at an edge for over 2.5 seconds auto-recenters. The guide shows live raw yaw/pitch/roll and motion state for diagnosing a wrong-bud stream.

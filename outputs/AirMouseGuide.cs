@@ -146,20 +146,21 @@ sealed class AirMouseGuide:Form {
     Target(g,AirMouseMap.GuideTarget(textArea,i),i==step?gold:i<step?mint:Color.FromArgb(66,90,116),i==step);
    Line(g,step==0?"Speaker end toward the screens. Aim at center.":
     step==1?"Turn right as far as feels comfortable.":
-    "Return to center, then angle down comfortably.",body,Color.White,mid+3*h);
+    "Return to center, then angle down comfortably. Ignore the ring vertically \u2014 it learns from this pose.",body,Color.White,mid+3*h);
   }else{
    for(int i=0;i<5;i++){
     bool active=phase==3&&i==session.VerifyStep+1;
     Target(g,AirMouseMap.Target(ClientRectangle,i),active?gold:mint,active);
    }
    Line(g,phase==2?session.Sensitivity:
-    phase==3?"Point at the "+corners[session.VerifyStep]+" corner of the whole desktop.":
+    phase==3?"Point AT the "+corners[session.VerifyStep]+" target like a remote. Ignore the ring.":
     "Bottom-right lands bottom-right. Space saves this "+session.BudName+" profile.",body,Color.White,mid+3*h);
   }
   string action=voice?"Press Space or say \u201cnext point\u201d":"Press Space";
   if(phase!=0)Line(g,action+(phase==4?" to save.":phase==2?" to verify corners.":" to capture."),body,Color.White,mid+4*h+4);
   string status=!fresh&&phase>0?"Waiting for motion \u2022 Check that the "+session.BudName+" is streaming":
    warning!=null&&clock.ElapsedMilliseconds<warningUntil?warning:
+   (phase==1||phase==3)&&fresh?(session.Steady?"steady \u2014 Space when ready":"hold still\u2026 tremor is fine"):
    session.Note!=null?session.Note:
    "Hold it exactly how you'll click: pinch grip, fingertip on the stem, tilted is fine. Same grip every pose.";
   Line(g,status,small,!fresh||status==warning?gold:mint,mid+5*h+9);
@@ -172,7 +173,7 @@ sealed class AirMouseGuide:Form {
   if(fresh&&phase>0){
    int x=session.CursorPoint.X-screen.Left,y=session.CursorPoint.Y-screen.Top;
    using(var outline=new Pen(panel,8))
-   using(var ring=new Pen(mint,4)){
+   using(var ring=new Pen((phase==1||phase==3)&&!session.Steady?gold:mint,4)){
     g.DrawEllipse(outline,x-17,y-17,34,34);g.DrawEllipse(ring,x-17,y-17,34,34);
     g.FillEllipse(Brushes.White,x-4,y-4,8,8);
    }

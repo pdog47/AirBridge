@@ -89,6 +89,7 @@ class HeadMouseMotion {
  public bool Precision;
  // Handheld targets use the same filter and stale-sample rules as head aiming.
  AirMouseMap air;
+ readonly AirMouseFilter airFilter=new AirMouseFilter();
  public void SetAirMouse(AirMouseMap map){
   air=map;hasRange=true;Reset();
   var b=map.Screen;
@@ -120,6 +121,7 @@ class HeadMouseMotion {
  public bool HasCalibration { get { return hasRange; } }
 
  public void Reset() {
+  airFilter.Reset();
   anchorRight=anchorUp=owedX=owedY=carryX=carryY=0;
   lastMs=0;
   calibrated=false;
@@ -134,6 +136,7 @@ class HeadMouseMotion {
  // The first Update after seeding is neutral so the pointer never jumps.
  public void Seed(int x, int y) {
   if (seeded) return;
+  if(air!=null)airFilter.Seed(x,y);
   posX=targetX=x; posY=targetY=y;
   roundX=x; roundY=y;
   seeded=true;
@@ -142,6 +145,7 @@ class HeadMouseMotion {
 
  // Absolute mode: re-pin mid-stream after something else moved the pointer.
  public void Rebase(int x, int y) {
+  if(air!=null)airFilter.Seed(x,y);
   posX=targetX=x; posY=targetY=y;
   roundX=x; roundY=y;
   seeded=true;
@@ -205,8 +209,11 @@ class HeadMouseMotion {
   dx=dy=0;
   if (Bad(yawDeg)||Bad(pitchDeg)||Bad(rollDeg)) { Reset(); return false; }
   if(air!=null){
+   // Handheld only: One Euro smoothing eats pinch-grip tremor at rest
+   // and gets out of the way on a fast sweep. Head Mouse is untouched.
    var p=air.Map(yawDeg,pitchDeg,rollDeg);
-   return Glide(p.X,p.Y,nowMs,out dx,out dy);
+   double fx,fy;airFilter.Filter(nowMs,p.X,p.Y,out fx,out fy);
+   return Glide(fx,fy,nowMs,out dx,out dy);
   }
   double left=Left(yawDeg,rollDeg,wpods);
   if (Bad(left)) { Reset(); return false; }
