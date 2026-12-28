@@ -252,7 +252,7 @@ class Home:Form {
  pointerHint=Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,668,463,36,13,true);
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
  history.BackColor=pointerHint.BackColor=Brand.Mist;Brand.Round(history,10);Brand.Round(pointerHint,10);
-  Shown+=(s,e)=>Brand.Glass(this);
+
 
  clock.Tick+=(s,e)=>{if(RefreshMouse!=null)RefreshMouse();};
  clock.Tick+=(s,e)=>{if(!meter.Visible)return;meter.Value=monitor.Read(id);format.Text=monitor.format;};

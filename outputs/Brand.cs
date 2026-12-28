@@ -1,7 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
+
 using System.Windows.Forms;
 
 static class Brand {
@@ -27,19 +27,6 @@ static class Brand {
   };
   Round(logo,13);parent.Controls.Add(logo);
  }
- [StructLayout(LayoutKind.Sequential)]struct Margins{public int left,right,top,bottom;}
- [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
- [DllImport("dwmapi.dll")]static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd,ref Margins margins);
- internal static void Glass(Form window){
-  window.BackColor=Mist;
-  if(SystemInformation.HighContrast)return;
-  const string key=@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-  if(object.Equals(Microsoft.Win32.Registry.GetValue(key,"EnableTransparency",1),0))return;
-  int acrylic=3;
-  var margins=new Margins{left=-1};
-  if(DwmSetWindowAttribute(window.Handle,38,ref acrylic,4)==0 &&
-     DwmExtendFrameIntoClientArea(window.Handle,ref margins)==0)window.BackColor=Color.Black;
- }
 }
 
 sealed class SlideSwitch:CheckBox {
@@ -49,7 +36,7 @@ sealed class SlideSwitch:CheckBox {
  }
  protected override void OnCheckedChanged(EventArgs e){base.OnCheckedChanged(e);Invalidate();}
  protected override void OnPaint(PaintEventArgs e){
-  var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+  var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
   int h=Math.Min(Height-6,(int)(22*g.DpiX/96f)),x=Width-2*h-4,y=(Height-h)/2;
   if(h<4)return;
   using(var b=new SolidBrush(!Enabled?Color.LightGray:Checked?Brand.Accent:Color.FromArgb(161,180,173))){
