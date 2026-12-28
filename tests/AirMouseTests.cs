@@ -43,18 +43,19 @@ static class AirMouseTests {
   check(guide.Phase==0&&guide.Capture(0)!=null,"bud choice first");
   check(!guide.ChooseBud('X')&&guide.ChooseBud('R')&&guide.BudName=="Right AirPod","choose right bud");
   check(guide.Capture(0)!=null,"no samples");
-  guide.Sample(0,0,0,0);
-  check(sink.At==AirMouseMap.Target(screen,0),"live center");
-  guide.Sample(40,-12,5,0);
+  for(int i=0;i<=320;i+=40)guide.Sample(i,0,0,0);
+  check(sink.At==AirMouseMap.Target(screen,0),"live center after settle");
+  guide.Sample(360,-12,5,0);
   check(sink.At.X>-960&&sink.At.Y<420,"cursor moves before any capture");
-  guide.Sample(60,double.NaN,0,0);
-  check(sink.Moves==2,"invalid preview");
-  for(int i=80;i<240;i+=20)guide.Sample(i,12,0,0);
-  check(guide.Capture(240)!=null&&guide.Step==0,"moving capture");
+  int moves=sink.Moves;
+  guide.Sample(380,double.NaN,0,0);
+  check(sink.Moves==moves,"invalid preview");
+  for(int i=400;i<=520;i+=20)guide.Sample(i,12,0,0);
+  check(guide.Capture(520)!=null&&guide.Step==0,"moving capture");
   guide.Restart();guide.ChooseBud('R');
   // Grip axes deliberately differ from the worn AirPods conventions.
   double[] yaw={179,-171,170,169,-170},pitch={5,22,21,-11,-12},roll={0,3,-3,-2,2};
-  long now=300;
+  long now=600;
   for(int i=0;i<3;i++){
    for(int j=0;j<12;j++,now+=20)guide.Sample(now,i==1?-12:0,i==2?-8:0,0);
    check(guide.Capture(now)==null&&guide.Step==i+1,"capture "+i);
@@ -210,6 +211,25 @@ static class AirMouseTests {
   {
    var names=new System.Collections.Generic.Dictionary<string,string>{{"pods","AirPods Pro"},{"spk","Speakers (Realtek(R) Audio)"}};
    check(AudioGuardDecider.IsAirPods("pods",names)&&!AudioGuardDecider.IsAirPods("spk",names)&&!AudioGuardDecider.IsAirPods("gone",names),"audio endpoint names");
+  }
+  // Preview recenter: baseline settled while picked up rotated, then the
+  // bud aims at center; ring saturates, auto-recenters, returns to center.
+  {
+   var g2=new AirMouseCalibration(screen,sink);g2.ChooseBud('R');
+   for(int i=0;i<=320;i+=40)g2.Sample(i,80,0,0);
+   for(int i=420;i<=3600;i+=100)g2.Sample(i,0,0,0);
+   var c=AirMouseMap.Target(screen,0);
+   check(g2.Note!=null&&g2.Note.Contains("recentered"),"preview auto-recenter note");
+   check(Math.Abs(sink.At.X-c.X)<80&&Math.Abs(sink.At.Y-c.Y)<80,"preview ring back near center");
+   check(g2.LastYaw==0&&g2.HasMotion,"raw motion exposed");
+  }
+  // Settle ignores a wild first sample while picking the bud up.
+  {
+   var g3=new AirMouseCalibration(screen,sink);g3.ChooseBud('L');
+   g3.Sample(0,80,0,0);
+   for(int i=40;i<=360;i+=40)g3.Sample(i,0,0,0);
+   var c=AirMouseMap.Target(screen,0);
+   check(Math.Abs(sink.At.X-c.X)<80,"settle skips pickup sample");
   }
   Console.WriteLine("Air Mouse "+checks+" checks, "+bad+" failed");
   return bad;

@@ -164,6 +164,11 @@ sealed class AirMouseGuide:Form {
    "Hold it exactly how you'll click: pinch grip, fingertip on the stem, tilted is fine. Same grip every pose.";
   Line(g,status,small,!fresh||status==warning?gold:mint,mid+5*h+9);
   Line(g,"Backspace   Restart         \u2022         Esc   Cancel",small,muted,textArea.Bottom-h);
+  string raw=session.HasMotion?
+   "motion: "+(fresh?"live":"stale")+"   yaw "+session.LastYaw.ToString("0.0")+
+   "   pitch "+session.LastPitch.ToString("0.0")+
+   "   roll "+session.LastRoll.ToString("0.0"):"motion: none yet";
+  Line(g,raw,small,muted,textArea.Bottom-2*h);
   if(fresh&&phase>0){
    int x=session.CursorPoint.X-screen.Left,y=session.CursorPoint.Y-screen.Top;
    using(var outline=new Pen(panel,8))

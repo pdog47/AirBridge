@@ -13,6 +13,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.17.6
+
+Air Mouse calibration preview can no longer pin itself in a corner: the preview baseline settles over the first samples after choosing a bud (skipping the pickup moment), preview gains are softer, and a ring saturated at an edge for over 2.5 seconds auto-recenters. The guide shows live raw yaw/pitch/roll and motion state for diagnosing a wrong-bud stream.
+
 ## Release 0.17.1
 
 Air Mouse no longer steals audio: selecting Air Mouse, calibrating, or steering snapshots the default output and restores it if AirPods claim it, so TV audio stays put. Calibration now starts by choosing the Left or Right AirPod (separate saved profile per bud; older profiles without a bud are ignored), the guide is transparent outside the primary monitor so other screens stay visible, and a final corner check flips any inverted axis so pointing bottom-right lands bottom-right. Hold the bud in your clicking pinch grip, fingertip on the stem, tilted is fine, same grip for every pose.

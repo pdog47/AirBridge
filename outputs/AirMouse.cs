@@ -185,8 +185,17 @@ sealed class AirMouseCalibration {
  readonly List<Quaternion> points=new List<Quaternion>();
  readonly Point[] verifyMapped=new Point[4];
  Quaternion? initial;
+ // Preview baseline: averaged over a short settle after bud choice or
+ // restart, never a single first sample taken while picking the bud up.
+ // Auto-recenters if the preview ring saturates at an edge, so a bad
+ // starting orientation cannot pin the ring in a corner.
+ Quaternion? previewBase;
+ Quaternion settleSum;int settleCount;long settleStart=-1;
+ long saturatedSince=-1;
  AirMouseMap map;
  long last=-1000;
+ public double LastYaw,LastPitch,LastRoll;
+ public bool HasMotion;
  public Point CursorPoint {get;private set;}
  public int Step {get{return points.Count;}}
  public int Phase {get;private set;}
@@ -214,12 +223,17 @@ sealed class AirMouseCalibration {
  }
  public void Restart(){
   points.Clear();recent.Clear();initial=null;map=null;last=-1000;
-  Phase=0;Bud=(char)0;VerifyStep=0;Note=null;
+  Phase=0;Bud=(char)0;VerifyStep=0;Note=null;HasMotion=false;
+  ResetPreview();
   CursorPoint=AirMouseMap.Target(screen,0);
+ }
+ void ResetPreview(){
+  previewBase=null;settleSum=new Quaternion();settleCount=0;
+  settleStart=-1;saturatedSince=-1;
  }
  public bool ChooseBud(char bud){
   if(Phase!=0||(bud!='L'&&bud!='R'))return false;
-  Bud=bud;Phase=1;recent.Clear();
+  Bud=bud;Phase=1;recent.Clear();ResetPreview();
   Note="Calibrating the "+BudName+".";
   return true;
  }
@@ -227,22 +241,46 @@ sealed class AirMouseCalibration {
  public void Sample(long now,double yaw,double pitch,double roll){
   if(!(Math.Abs(yaw)<=360&&Math.Abs(pitch)<=360&&Math.Abs(roll)<=360))return;
   var q=AirMouseMap.Pose(yaw,pitch,roll);
+  LastYaw=yaw;LastPitch=pitch;LastRoll=roll;HasMotion=true;
   if(!Fresh(now))recent.Clear();
   if(!initial.HasValue)initial=q;
+  // Settle: average the first ~300 ms of fresh samples into the preview
+  // baseline. Ring rests at center while settling.
+  if(map==null&&!previewBase.HasValue){
+   if(settleStart<0||now-settleStart>1000){settleStart=now;settleSum=new Quaternion();settleCount=0;}
+   // Skip the first 100 ms: that sample may be mid-pickup.
+   if(now-settleStart>=100){
+    settleSum+=settleCount>0&&Quaternion.Dot(settleSum,q)<0?-q:q;settleCount++;
+   }
+   if(now-settleStart>=300&&settleCount>=4)
+    previewBase=Quaternion.Normalize(settleSum);
+  }
   while(recent.Count>0&&now-recent.Peek().Item1>220)recent.Dequeue();
   recent.Enqueue(Tuple.Create(now,q));
   Point aim;
   if(map!=null)aim=map.Map(q);
+  else if(!previewBase.HasValue)aim=AirMouseMap.Target(screen,0);
   else{
    // Use the measured horizontal axis as soon as it is available.
-   var d=AirMouseMap.Delta(Step==0?initial.Value:points[0],q);
-   double x=(d.X+d.Y)*6;
+   // Soft gains: a comfortable wrist turn moves the ring about halfway
+   // from center to edge instead of slamming a corner.
+   var d=AirMouseMap.Delta(previewBase.Value,q);
+   double x=(d.X+d.Y)*4,y=d.Z*6;
    if(Step==2){
     var axis=AirMouseMap.Delta(points[0],points[1]);
     x=Vector3.Dot(d,axis)/axis.LengthSquared();
-    d-=axis*(float)x;
+    d-=axis*(float)x;y=d.Z*6;
    }
-   aim=AirMouseMap.Pixel(screen,x,d.Z*10);
+   // Saturated at an edge for over 2.5 s in bud/wrist phases means the
+   // baseline orientation was wrong; recenter on the current pose.
+   if(Math.Abs(x)>.98||Math.Abs(y)>.98){
+    if(saturatedSince<0)saturatedSince=now;
+    else if(now-saturatedSince>2500){
+     previewBase=q;saturatedSince=-1;x=0;y=0;
+     Note="Preview recentered. Aim at center and capture.";
+    }
+   }else saturatedSince=-1;
+   aim=AirMouseMap.Pixel(screen,x,y);
   }
   double alpha=Fresh(now)?1-Math.Exp(-(now-last)/32.0):1;
   last=now;
@@ -304,6 +342,7 @@ sealed class AirMouseCalibration {
   if(points.Any(p=>AirMouseMap.Delta(p,next).Length()<=.018f))return "Aim farther from the previous points";
   if(Step==1&&AirMouseMap.Delta(points[0],next).Length()>.65f)return "Use a smaller turn to the right";
   points.Add(next);
+  if(Step==1){previewBase=next;saturatedSince=-1;}
   if(Step>=3){
    var fit=AirMouseMap.Aim(screen,points);
    if(fit==null){points.RemoveAt(Step-1);return "Point down from center. Keep the same pinch grip or press Backspace to restart.";}
