@@ -50,7 +50,7 @@ static class AirMouseTests {
   int moves=sink.Moves;
   guide.Sample(380,double.NaN,0,0);
   check(sink.Moves==moves,"invalid preview");
-  for(int i=400;i<=520;i+=20)guide.Sample(i,12,0,0);
+  for(int i=400;i<=520;i+=20)guide.Sample(i,(i-400)/4.0,0,0);
   check(guide.Capture(520)!=null&&guide.Step==0,"moving capture");
   guide.Restart();guide.ChooseBud('R');
   // Grip axes deliberately differ from the worn AirPods conventions.
