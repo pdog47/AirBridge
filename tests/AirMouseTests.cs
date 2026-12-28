@@ -51,7 +51,7 @@ static class AirMouseTests {
   check(sink.Moves==2,"invalid preview");
   for(int i=80;i<240;i+=20)guide.Sample(i,12,0,0);
   check(guide.Capture(240)!=null&&guide.Step==0,"moving capture");
-  guide.Restart();
+  guide.Restart();guide.ChooseBud('R');
   // Grip axes deliberately differ from the worn AirPods conventions.
   double[] yaw={179,-171,170,169,-170},pitch={5,22,21,-11,-12},roll={0,3,-3,-2,2};
   long now=300;
