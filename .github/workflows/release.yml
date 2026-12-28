@@ -1,0 +1,31 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - name: Build AirBridge and tracker
+        shell: pwsh
+        run: .\Build-All.ps1
+      - name: Run self-tests
+        shell: pwsh
+        run: .\outputs\AirBridge.Test.exe
+      - name: Package tracker
+        shell: pwsh
+        run: Compress-Archive -Path outputs\Tracker -DestinationPath AirBridge-Tracker.zip
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF_NAME } else { "v" + ((Select-String -Path outputs\Updates.cs -Pattern 'Current = "([^"]+)"').Matches[0].Groups[1].Value) }
+          gh release create $tag outputs\AirBridge.exe AirBridge-Tracker.zip --title "AirBridge $tag" --generate-notes
