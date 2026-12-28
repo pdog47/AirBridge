@@ -13,6 +13,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.17.1
+
+Air Mouse no longer steals audio: selecting Air Mouse, calibrating, or steering snapshots the default output and restores it if AirPods claim it, so TV audio stays put. Calibration now starts by choosing the Left or Right AirPod (separate saved profile per bud; older profiles without a bud are ignored), the guide is transparent outside the primary monitor so other screens stay visible, and a final corner check flips any inverted axis so pointing bottom-right lands bottom-right. Hold the bud in your clicking pinch grip, fingertip on the stem, tilted is fine, same grip for every pose.
+
 ## Release 0.17.0
 
 Air Mouse now points across every monitor, not just one. Calibration spans the whole Windows desktop, outlines each screen during the aim test, and projects the pointer onto visible pixels across gaps between displays. Recalibrate once after updating; a profile saved for a single screen is ignored on multi-monitor setups. While Air Mouse steers, squeezing the AirPod stem left-clicks and a double squeeze right-clicks (the play/pause and next-track commands are caught before media apps see them, and released when steering stops). Squeeze diagnostics land in `AirBridge.stem.txt` beside the app.

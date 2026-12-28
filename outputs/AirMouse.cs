@@ -24,6 +24,16 @@ sealed class AirMouseMap {
  readonly Vector3 forward,right,down;
  readonly float determinant;
  public int Horizontal=100,Vertical=100;
+ // Which bud this profile was calibrated holding: 'L', 'R', or 0 for a
+ // pre-0.17.1 profile that never said. Unspecified profiles are not applied.
+ public char Bud;
+ // Axis signs proven by the corner verification. -1 flips that axis so
+ // pointing bottom-right always lands bottom-right.
+ public int SignX=1,SignY=1;
+ public string BudName{get{return BudLabel(Bud);}}
+ public static string BudLabel(char bud){
+  return bud=='L'?"Left AirPod":bud=='R'?"Right AirPod":"AirPod";
+ }
  public static Point GuideTarget(Rectangle screen,int step){
   var p=Target(screen,0);
   if(step==1)p.X+=screen.Width/3;
@@ -85,7 +95,7 @@ sealed class AirMouseMap {
    var offset=Ray(pose)-forward;
    double x=Vector3.Dot(forward,Vector3.Cross(offset,down))/determinant;
    double y=Vector3.Dot(forward,Vector3.Cross(right,offset))/determinant;
-   return Pixel(Screen,Reach(x*Horizontal/100),Reach(y*Vertical/100));
+   return Pixel(Screen,Reach(SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
   }
   var d=Delta(center,pose);
   for(int i=0;i<4;i++){
@@ -93,7 +103,7 @@ sealed class AirMouseMap {
    float a=Area(d,corners[j]),b=Area(corners[i],d);
    if(a<-.0000001f||b<-.0000001f)continue;
    var v=(a*signs[i]+b*signs[j])/Area(corners[i],corners[j]);
-   return Pixel(Screen,v.X,v.Y);
+   return Pixel(Screen,SignX*v.X,SignY*v.Y);
   }
   return Target(Screen,0);
  }
@@ -110,7 +120,7 @@ sealed class AirMouseMap {
  }
  public static AirMouseMap Load(Rectangle screen,string data){
   var fields=data.Split('|');
-  if(fields.Length!=1&&fields.Length!=3)return null;
+  if(fields.Length!=1&&fields.Length!=3&&fields.Length!=6)return null;
   var parts=fields[0].Split(',');
   if(parts.Length!=20&&parts.Length!=12)return null;
   var points=new List<Quaternion>();
@@ -122,32 +132,73 @@ sealed class AirMouseMap {
    if(!(Math.Abs(q.LengthSquared()-1)<.001f))return null;
    points.Add(Quaternion.Normalize(q));
   }
-  if(points.Count==5)return fields.Length==1?Fit(screen,points):null;
-  var result=Aim(screen,points);
+  AirMouseMap result=points.Count==5?Fit(screen,points):Aim(screen,points);
   if(result==null||fields.Length==1)return result;
   if(!int.TryParse(fields[1],out result.Horizontal)||!int.TryParse(fields[2],out result.Vertical)||
      result.Horizontal<50||result.Horizontal>200||result.Vertical<50||result.Vertical>200)return null;
+  if(fields.Length==3)return result;
+  if(fields[3]!="L"&&fields[3]!="R")return null;
+  result.Bud=fields[3][0];
+  if(!int.TryParse(fields[4],out result.SignX)||!int.TryParse(fields[5],out result.SignY)||
+     (result.SignX!=1&&result.SignX!=-1)||(result.SignY!=1&&result.SignY!=-1))return null;
   return result;
  }
 }
 
+// Corner verification: point at each virtual-desktop corner and prove the
+// mapped cursor lands in that corner's quadrant, bottom-right included.
+// A consistently opposite axis is inverted and gets flipped, then the
+// round runs again. Pure logic so tests can simulate every inversion.
+static class AirMouseVerify {
+ // targets/mapped order: top-left, top-right, bottom-right, bottom-left.
+ // Returns true only when every quadrant is right and bottom-right is
+ // within a quarter-desktop of its target. flipX/flipY report an axis
+ // that landed opposite on at least three corners.
+ public static bool Evaluate(Rectangle screen,Point[] targets,Point[] mapped,
+   out bool flipX,out bool flipY){
+  flipX=flipY=false;
+  if(targets==null||mapped==null||targets.Length!=4||mapped.Length!=4)return false;
+  var center=AirMouseMap.Target(screen,0);
+  int deadX=Math.Max(8,screen.Width/16),deadY=Math.Max(8,screen.Height/16);
+  int wrongX=0,wrongY=0;bool quadrants=true;
+  for(int i=0;i<4;i++){
+   int wantX=Math.Sign(targets[i].X-center.X),wantY=Math.Sign(targets[i].Y-center.Y);
+   int dx=mapped[i].X-center.X,dy=mapped[i].Y-center.Y;
+   if(Math.Abs(dx)<=deadX||Math.Sign(dx)!=wantX){quadrants=false;if(Math.Abs(dx)>deadX)wrongX++;}
+   if(Math.Abs(dy)<=deadY||Math.Sign(dy)!=wantY){quadrants=false;if(Math.Abs(dy)>deadY)wrongY++;}
+  }
+  flipX=wrongX>=3;flipY=wrongY>=3;
+  if(flipX||flipY||!quadrants)return false;
+  return Math.Abs(mapped[2].X-targets[2].X)<=screen.Width/4&&
+         Math.Abs(mapped[2].Y-targets[2].Y)<=screen.Height/4;
+ }
+}
+
 // Only moves the pointer. Click detection and normal steering never receive
-// calibration packets. Keep collecting while the user tests the completed fit.
+// calibration packets. Phases: 0 choose bud, 1 wrist poses, 2 aim and
+// sensitivity, 3 corner verification, 4 verified and ready to save.
 sealed class AirMouseCalibration {
  readonly ICursorSink sink;
  readonly Rectangle screen;
  readonly CursorBounds[] displays;
  readonly Queue<Tuple<long,Quaternion>> recent=new Queue<Tuple<long,Quaternion>>();
  readonly List<Quaternion> points=new List<Quaternion>();
+ readonly Point[] verifyMapped=new Point[4];
  Quaternion? initial;
  AirMouseMap map;
  long last=-1000;
  public Point CursorPoint {get;private set;}
  public int Step {get{return points.Count;}}
- public string Data {get{return AirMouseMap.Serialize(points)+(map==null?"":"|"+map.Horizontal+"|"+map.Vertical);}}
+ public int Phase {get;private set;}
+ public char Bud {get;private set;}
+ public string BudName {get{return AirMouseMap.BudLabel(Bud);}}
+ public int VerifyStep {get;private set;}
+ public string Note {get;private set;}
+ public Point VerifyTarget {get{return AirMouseMap.Target(screen,VerifyStep+1);}}
+ public string Data {get{return AirMouseMap.Serialize(points)+(map==null?"":"|"+map.Horizontal+"|"+map.Vertical+"|"+(Bud==0?"-":Bud.ToString())+"|"+map.SignX+"|"+map.SignY);}}
  public string Sensitivity {get{return "← / →   Horizontal "+map.Horizontal+"%       ↓ / ↑   Vertical "+map.Vertical+"%";}}
  public void Adjust(int x,int y){
-  if(map==null)return;
+  if(map==null||Phase!=2)return;
   map.Horizontal=Math.Max(50,Math.Min(200,map.Horizontal+x));
   map.Vertical=Math.Max(50,Math.Min(200,map.Vertical+y));
  }
@@ -163,7 +214,14 @@ sealed class AirMouseCalibration {
  }
  public void Restart(){
   points.Clear();recent.Clear();initial=null;map=null;last=-1000;
+  Phase=0;Bud=(char)0;VerifyStep=0;Note=null;
   CursorPoint=AirMouseMap.Target(screen,0);
+ }
+ public bool ChooseBud(char bud){
+  if(Phase!=0||(bud!='L'&&bud!='R'))return false;
+  Bud=bud;Phase=1;recent.Clear();
+  Note="Calibrating the "+BudName+".";
+  return true;
  }
  public bool Fresh(long now){return now>=last&&now-last<=180;}
  public void Sample(long now,double yaw,double pitch,double roll){
@@ -197,9 +255,9 @@ sealed class AirMouseCalibration {
   }
   sink.MoveTo(CursorPoint.X,CursorPoint.Y);
  }
- public string Capture(long now){
+ string Average(long now,out Quaternion pose){
+  pose=Quaternion.Identity;
   if(!Fresh(now))return "Waiting for AirPods motion";
-  if(Step==3)return null;
   if(recent.Count<4||now-recent.Peek().Item1<120)return "Hold steady for a moment and try again";
   var first=recent.Peek().Item2;
   Quaternion sum=new Quaternion();
@@ -208,14 +266,48 @@ sealed class AirMouseCalibration {
    if(AirMouseMap.Delta(first,q).Length()>.025f)return "Hold the AirPod still and try again";
    sum+=Quaternion.Dot(first,q)<0?-q:q;
   }
-  var next=Quaternion.Normalize(sum);
+  pose=Quaternion.Normalize(sum);
+  return null;
+ }
+ public string Capture(long now){
+  if(Phase==0)return "Choose the Left or Right AirPod first";
+  if(Phase==4)return Fresh(now)?null:"Waiting for AirPods motion";
+  if(Phase==2){
+   if(!Fresh(now))return "Waiting for AirPods motion";
+   Phase=3;VerifyStep=0;recent.Clear();
+   Note="Point at each corner target and press Space.";
+   return null;
+  }
+  Quaternion next;
+  string error=Average(now,out next);
+  if(error!=null)return error;
+  if(Phase==3){
+   verifyMapped[VerifyStep]=map.Map(next);
+   VerifyStep++;recent.Clear();
+   if(VerifyStep<4)return null;
+   var targets=new Point[4];
+   for(int i=0;i<4;i++)targets[i]=AirMouseMap.Target(screen,i+1);
+   bool flipX,flipY;
+   if(AirMouseVerify.Evaluate(screen,targets,verifyMapped,out flipX,out flipY)){
+    Phase=4;Note="Verified: bottom-right pointing lands bottom-right.";
+    return null;
+   }
+   VerifyStep=0;
+   if(flipX||flipY){
+    if(flipX)map.SignX=-map.SignX;
+    if(flipY)map.SignY=-map.SignY;
+    Note="That axis was inverted, so it is flipped. Point at the corners again.";
+    return null;
+   }
+   return "A corner landed in the wrong region. Point at each corner again.";
+  }
   if(points.Any(p=>AirMouseMap.Delta(p,next).Length()<=.018f))return "Aim farther from the previous points";
   if(Step==1&&AirMouseMap.Delta(points[0],next).Length()>.65f)return "Use a smaller turn to the right";
   points.Add(next);
   if(Step>=3){
    var fit=AirMouseMap.Aim(screen,points);
-   if(fit==null){points.RemoveAt(Step-1);return "Point down from center. Keep the same grip or press R to restart.";}
-   map=fit;
+   if(fit==null){points.RemoveAt(Step-1);return "Point down from center. Keep the same pinch grip or press Backspace to restart.";}
+   fit.Bud=Bud;map=fit;Phase=2;
   }
   recent.Clear();
   return null;

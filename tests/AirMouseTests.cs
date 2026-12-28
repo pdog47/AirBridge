@@ -12,6 +12,23 @@ static class AirMouseTests {
   public bool LeftDown(){Clicks++;return true;}
   public bool LeftUp(){return true;}
  }
+ // Drive a calibration to verified: bud, three poses, aim, four corners
+ // pointed with the same pose offsets that reach the desktop corners.
+ static string Calibrate(AirMouseCalibration guide,ref long now,char bud){
+  if(!guide.ChooseBud(bud))return "bud";
+  for(int i=0;i<3;i++){
+   for(int j=0;j<12;j++,now+=20)guide.Sample(now,i==1?-12:0,i==2?-8:0,0);
+   string e=guide.Capture(now);if(e!=null)return e;
+  }
+  string aim=guide.Capture(now);if(aim!=null)return aim;
+  double[,] corner={{12,8},{-12,8},{-12,-8},{12,-8}};
+  for(int round=0;round<3&&guide.Phase==3;round++)
+   for(int i=0;i<4;i++){
+    for(int j=0;j<12;j++,now+=20)guide.Sample(now,corner[i,0],corner[i,1],0);
+    string e=guide.Capture(now);if(e!=null)return e;
+   }
+  return guide.Phase==4?null:"phase "+guide.Phase;
+ }
  static byte[] Packet(double y,double p,double r){
   var packet=new byte[48];
   Buffer.BlockCopy(new[]{y,p,r},0,packet,24,24);
@@ -23,6 +40,8 @@ static class AirMouseTests {
   var screen=new Rectangle(-1920,-120,1920,1080);
   var sink=new Sink();
   var guide=new AirMouseCalibration(screen,sink);
+  check(guide.Phase==0&&guide.Capture(0)!=null,"bud choice first");
+  check(!guide.ChooseBud('X')&&guide.ChooseBud('R')&&guide.BudName=="Right AirPod","choose right bud");
   check(guide.Capture(0)!=null,"no samples");
   guide.Sample(0,0,0,0);
   check(sink.At==AirMouseMap.Target(screen,0),"live center");
@@ -41,7 +60,19 @@ static class AirMouseTests {
    check(guide.Capture(now)==null&&guide.Step==i+1,"capture "+i);
    if(i<2)check(guide.Capture(now)!=null,"no double capture");
   }
+  check(guide.Phase==2,"aim phase after poses");
+  check(guide.Capture(now)==null&&guide.Phase==3,"aim to verify");
+  {
+   double[,] corner={{12,8},{-12,8},{-12,-8},{12,-8}};
+   for(int i=0;i<4;i++){
+    for(int j=0;j<12;j++,now+=20)guide.Sample(now,corner[i,0],corner[i,1],0);
+    check(guide.Capture(now)==null,"verify corner "+i);
+   }
+  }
+  check(guide.Phase==4,"verified bottom right");
   var aim=AirMouseMap.Load(screen,guide.Data);
+  check(aim!=null&&aim.Bud=='R'&&aim.SignX==1&&aim.SignY==1,"bud and signs saved");
+  string savedData=guide.Data;
   check(aim!=null,"three point fit");
   if(aim==null)return bad;
   check(aim.Map(-12,-8,0)==new Point(-1,959),"comfortable bottom right");
@@ -51,12 +82,12 @@ static class AirMouseTests {
   check(AirMouseMap.Aim(screen,new[]{Quaternion.Identity,AirMouseMap.Pose(10,0,0),AirMouseMap.Pose(8,0,0)})==null,"parallel directions");
   for(int j=0;j<25;j++,now+=20)guide.Sample(now,-12,-8,0);
   check(sink.At.X>=-2&&sink.At.Y>=958,"live bottom right");
-  guide.Adjust(25,0);
-  var tuned=AirMouseMap.Load(screen,guide.Data);
   var baseline=aim.Map(-5,-3,0);
+  var tunedData=savedData.Split('|');tunedData[1]="125";
+  var tuned=AirMouseMap.Load(screen,string.Join("|",tunedData));
   check(tuned.Map(-5,-3,0).X>baseline.X&&tuned.Map(-5,-3,0).Y==baseline.Y,"independent saved sensitivity");
-  guide.Adjust(0,50);
-  check(AirMouseMap.Load(screen,guide.Data).Map(-5,-3,0).Y>baseline.Y,"vertical gain");
+  tunedData[2]="150";
+  check(AirMouseMap.Load(screen,string.Join("|",tunedData)).Map(-5,-3,0).Y>baseline.Y,"vertical gain");
   check(guide.Capture(now+500)!=null,"stale review");
   var legacy=new Quaternion[5];
   for(int i=0;i<5;i++)legacy[i]=AirMouseMap.Pose(yaw[i],pitch[i],roll[i]);
@@ -71,10 +102,10 @@ static class AirMouseTests {
   check(sink.Clicks==0,"no calibration clicks");
   check(map.Map(158,-27,-3)==new Point(-1,959),"edge projection");
   check(AirMouseMap.Load(screen,"bad")==null,"malformed");
-  check(AirMouseMap.Load(screen,guide.Data.Replace(",","NaN,"))==null,"nonfinite");
+  check(AirMouseMap.Load(screen,savedData.Replace(",","NaN,"))==null,"nonfinite");
   check(AirMouseMap.Fit(screen,new[]{Quaternion.Identity,AirMouseMap.Pose(8,0,0),AirMouseMap.Pose(-8,0,0)})==null,"flat sweep");
   guide.Restart();
-  check(guide.Step==0&&!guide.Fresh(now),"restart clears captures");
+  check(guide.Step==0&&guide.Phase==0&&guide.Bud==0&&!guide.Fresh(now),"restart clears captures and bud");
   var controller=new HeadMouseController(sink);
   controller.SetAirMouse(map);
   bool freeze=false;
@@ -95,12 +126,9 @@ static class AirMouseTests {
    new Rectangle(621,1080,960,640),new Rectangle(-2160,-2033,2160,3840)};
   var desktop=new Rectangle(-2160,-2033,5446,3840);
   var wide=new AirMouseCalibration(desktop,sink,monitors);
-  for(int i=0;i<3;i++){
-   for(int j=0;j<12;j++,now+=20)wide.Sample(now,i==1?-12:0,i==2?-8:0,0);
-   check(wide.Capture(now)==null,"wide capture "+i);
-  }
+  check(Calibrate(wide,ref now,'L')==null,"wide calibrate left bud");
   var wideMap=AirMouseMap.Load(desktop,wide.Data);
-  check(wideMap!=null,"wide fit");
+  check(wideMap!=null&&wideMap.Bud=='L',"wide fit left bud");
   if(wideMap==null)return bad;
   {
    check(wideMap.Map(0,0,0)==AirMouseMap.Target(desktop,0),"wide center");
@@ -136,6 +164,53 @@ static class AirMouseTests {
   check(StemDecider.IsMedia(StemDecider.PlayPause)&&StemDecider.IsMedia(StemDecider.NextTrack),"stem media keys");
   stem.Reset();
   check(stem.Push(StemDecider.NextTrack,true,1650)==StemAction.Right,"stem reset clears debounce");
+  // Bud separation: a Left profile never loads as Right and vice versa;
+  // a pre-0.17.1 profile has no bud and must not be applied.
+  check(AirMouseMap.Load(screen,savedData.Replace("|R|","|L|")).Bud=='L',"bud field parses");
+  check(AirMouseMap.Load(screen,savedData.Replace("|R|","|X|"))==null,"bad bud rejected");
+  var oldParts=savedData.Split('|');
+  var unspecified=AirMouseMap.Load(screen,oldParts[0]+"|"+oldParts[1]+"|"+oldParts[2]);
+  check(unspecified!=null&&unspecified.Bud==0,"old profile unspecified bud");
+  // Inversion detection: simulated corner landings.
+  {
+   var targets=new Point[4];
+   for(int i=0;i<4;i++)targets[i]=AirMouseMap.Target(screen,i+1);
+   var c=AirMouseMap.Target(screen,0);
+   Func<int,int,Point[]> landed=(fx,fy)=>{
+    var m=new Point[4];
+    for(int i=0;i<4;i++)m[i]=new Point(c.X+fx*(targets[i].X-c.X),c.Y+fy*(targets[i].Y-c.Y));
+    return m;
+   };
+   bool flipX,flipY;
+   check(AirMouseVerify.Evaluate(screen,targets,landed(1,1),out flipX,out flipY)&&!flipX&&!flipY,"verify neither inverted");
+   check(!AirMouseVerify.Evaluate(screen,targets,landed(-1,1),out flipX,out flipY)&&flipX&&!flipY,"verify inverted X");
+   check(!AirMouseVerify.Evaluate(screen,targets,landed(1,-1),out flipX,out flipY)&&!flipX&&flipY,"verify inverted Y");
+   check(!AirMouseVerify.Evaluate(screen,targets,landed(-1,-1),out flipX,out flipY)&&flipX&&flipY,"verify both inverted");
+   var oneOff=landed(1,1);oneOff[0]=targets[2];
+   check(!AirMouseVerify.Evaluate(screen,targets,oneOff,out flipX,out flipY)&&!flipX&&!flipY,"verify one bad corner no flip");
+   var shortBr=landed(1,1);shortBr[2]=new Point(c.X+40,c.Y+30);
+   check(!AirMouseVerify.Evaluate(screen,targets,shortBr,out flipX,out flipY),"verify bottom right too short");
+  }
+  // Flip persistence: signs survive a save/load round trip and flip mapping.
+  {
+   var flipped=AirMouseMap.Load(screen,savedData.Replace("|1|1","|-1|-1"));
+   check(flipped!=null&&flipped.SignX==-1&&flipped.SignY==-1,"signs persist");
+   check(flipped.Map(-12,-8,0)==new Point(screen.Left,screen.Top),"flipped map mirrors");
+  }
+  // Audio guard decisions: restore only an AirPods steal.
+  check(AudioGuardDecider.Restore("speakers",false,"pods",true)=="speakers","audio restore steal");
+  check(AudioGuardDecider.Restore("speakers",false,"speakers",false)==null,"audio unchanged");
+  check(AudioGuardDecider.Restore("speakers",false,"soundbar",false)==null,"audio deliberate change kept");
+  check(AudioGuardDecider.Restore("pods",true,"pods",true)==null,"audio snapshot already airpods");
+  check(AudioGuardDecider.Restore("",false,"pods",true)==null,"audio no snapshot");
+  check(AudioGuardDecider.Restore("speakers",false,"",false)==null,"audio no current");
+  check(AudioGuardDecider.Adopt("speakers","soundbar",false),"audio adopt deliberate");
+  check(!AudioGuardDecider.Adopt("speakers","pods",true),"audio never adopt airpods");
+  check(!AudioGuardDecider.Adopt("speakers","speakers",false),"audio adopt same is no-op");
+  {
+   var names=new System.Collections.Generic.Dictionary<string,string>{{"pods","AirPods Pro"},{"spk","Speakers (Realtek(R) Audio)"}};
+   check(AudioGuardDecider.IsAirPods("pods",names)&&!AudioGuardDecider.IsAirPods("spk",names)&&!AudioGuardDecider.IsAirPods("gone",names),"audio endpoint names");
+  }
   Console.WriteLine("Air Mouse "+checks+" checks, "+bad+" failed");
   return bad;
  }

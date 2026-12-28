@@ -449,8 +449,13 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   headMouseHotkeyOn=RegisterHotKey(headMouseHwnd,headMouseHotId,headMouseHotMods,(uint)Keys.H);
   return headMouseHotkeyOn;}
  void UnregisterHeadMouseHotkey(){if(!headMouseHotkeyOn)return;UnregisterHotKey(headMouseHwnd,headMouseHotId);headMouseHotkeyOn=false;}
+ bool airAudioGuard;
  void SelectPointer(bool air){
   if(calibrating||air==macros.Handheld)return;
+  // Snapshot the default output before AirPods connection can claim it,
+  // so calibrating or steering never steals the TV's audio.
+  if(air&&!airAudioGuard){AudioGuard.Start();airAudioGuard=true;}
+  if(!air&&airAudioGuard){AudioGuard.Stop();airAudioGuard=false;}
   macros.SelectPointer(air);
   notice=null;home.ShowMode(air);SyncHeadMouseUi();
  }
@@ -469,7 +474,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   if(macros.Handheld){
    if(!macros.LiveAirPods){ExplainHeadMouse("Start the WPods tracker for Air Mouse first.");return;}
    air=LoadAirMouse();
-   if(air==null){ExplainHeadMouse("Choose Calibrate Air Mouse first. No profile matches this screen layout.");return;}
+   if(air==null){ExplainHeadMouse("Calibrate Air Mouse first and choose the Left or Right AirPod. No saved bud profile matches this screen layout.");return;}
   }
   if(!RegisterHeadMouseHotkey()){ExplainHeadMouse("Ctrl+Alt+H is already in use. "+macros.PointerName+" stays off.");return;}
   if(headDial!=null&&headDial.IsOpen){headDial.Close();headDialLive=false;}
@@ -495,17 +500,39 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  DesktopGuide activeGuide;
  AirMouseGuide airGuide;
  string AirPath {get{return Path.Combine(Application.StartupPath,"AirBridge.airmouse.txt");}}
- AirMouseMap LoadAirMouse(){
+ // Profile file: layout, desktop, active bud, then one line per bud
+ // (L=... / R=...). A pre-0.17.1 profile never named its bud, so it is
+ // ignored and calibration asks. The other bud's profile never applies.
+ string[] AirLines(){
   try{
    var lines=File.ReadAllLines(AirPath);
-   // Profiles map the whole virtual desktop. A pre-0.17 profile saved
-   // against one monitor only matches when that monitor is the whole
-   // desktop; otherwise it is ignored and calibration runs again.
-   if(lines.Length==3&&lines[0]==macros.LayoutKey&&
-      lines[1]==SystemInformation.VirtualScreen.ToString())
-    return AirMouseMap.Load(SystemInformation.VirtualScreen,lines[2]);
+   if(lines.Length>=3&&lines[0]==macros.LayoutKey&&
+      lines[1]==SystemInformation.VirtualScreen.ToString())return lines;
   }catch(IOException){}catch(UnauthorizedAccessException){}
   return null;
+ }
+ AirMouseMap LoadAirMouse(){
+  var lines=AirLines();
+  if(lines==null)return null;
+  string active=lines[2].StartsWith("active=")?lines[2].Substring(7):"";
+  if(active!="L"&&active!="R")return null;
+  foreach(var line in lines)
+   if(line.StartsWith(active+"=")){
+    var map=AirMouseMap.Load(SystemInformation.VirtualScreen,line.Substring(2));
+    return map!=null&&map.Bud==active[0]?map:null;
+   }
+  return null;
+ }
+ void SaveAirMouse(AirMouseGuide guide,string layout,Rectangle desktop){
+  var kept=new System.Collections.Generic.List<string>();
+  var old=AirLines();
+  if(old!=null)foreach(var line in old)
+   if((line.StartsWith("L=")||line.StartsWith("R="))&&!line.StartsWith(guide.Bud+"="))kept.Add(line);
+  kept.Insert(0,"active="+guide.Bud);
+  kept.Insert(0,desktop.ToString());
+  kept.Insert(0,layout);
+  kept.Add(guide.Bud+"="+guide.Data);
+  File.WriteAllLines(AirPath,kept.ToArray());
  }
  void GuideAirMouse(){
   if(macros.HeadMouseOn)macros.StopHeadMouseAndRecenter();
@@ -514,6 +541,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   var monitors=Array.ConvertAll(Screen.AllScreens,display=>display.Bounds);
   Point previous=Cursor.Position;
   Func<bool> ready=()=>macros!=null&&macros.LiveAirPods&&layout==macros.LayoutKey;
+  AudioGuard.Start();
+  try{
   using(var guide=new AirMouseGuide(desktop,monitors,Screen.PrimaryScreen.Bounds,home.Listening,ready)){
    calibrating=true;airGuide=guide;SyncHeadMouseUi();
    macros.SetGuideSample(guide.Sample);
@@ -522,8 +551,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
      ExplainHeadMouse("Air Mouse calibration cancelled. Your previous profile is unchanged.");return;
     }
     try{
-     File.WriteAllLines(AirPath,new[]{layout,desktop.ToString(),guide.Data});
-     ExplainHeadMouse("Air Mouse calibrated. Choose Enable Air Mouse to start pointing.");
+     SaveAirMouse(guide,layout,desktop);
+     ExplainHeadMouse("Air Mouse calibrated for the "+guide.BudName+". Choose Enable Air Mouse and hold that bud to start pointing.");
     }catch(IOException){ExplainHeadMouse("Could not save Air Mouse calibration. Check folder permissions.");}
      catch(UnauthorizedAccessException){ExplainHeadMouse("Could not save Air Mouse calibration. Check folder permissions.");}
    }finally{
@@ -532,6 +561,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
     Cursor.Position=previous;SyncHeadMouseUi();
    }
   }
+  }finally{AudioGuard.Stop();}
  }
  void VoiceCommand(string word){
   if(!home.Listening)return;
@@ -752,7 +782,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.0")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.1")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();
