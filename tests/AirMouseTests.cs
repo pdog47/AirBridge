@@ -89,6 +89,53 @@ static class AirMouseTests {
   check(sink.At==AirMouseMap.Target(screen,0),"resume absolute");
   controller.PushPacket(Packet(170,21,-3),now+600,true);
   check(sink.At==AirMouseMap.Target(screen,0),"gap neutral");
+  // Multi-monitor: virtual desktop with negative origins and dead gaps.
+  var monitors=new[]{
+   new Rectangle(0,0,1920,1080),new Rectangle(1920,290,1366,768),
+   new Rectangle(621,1080,960,640),new Rectangle(-2160,-2033,2160,3840)};
+  var desktop=new Rectangle(-2160,-2033,5446,3840);
+  var wide=new AirMouseCalibration(desktop,sink,monitors);
+  for(int i=0;i<3;i++){
+   for(int j=0;j<12;j++,now+=20)wide.Sample(now,i==1?-12:0,i==2?-8:0,0);
+   check(wide.Capture(now)==null,"wide capture "+i);
+  }
+  var wideMap=AirMouseMap.Load(desktop,wide.Data);
+  check(wideMap!=null,"wide fit");
+  if(wideMap==null)return bad;
+  {
+   check(wideMap.Map(0,0,0)==AirMouseMap.Target(desktop,0),"wide center");
+   check(wideMap.Map(-12,-8,0)==new Point(desktop.Right-1,desktop.Bottom-1),"wide bottom right");
+   check(wideMap.Map(12,8,0)==new Point(desktop.Left,desktop.Top),"wide top left");
+   // Center of the right-hand monitor is reachable by pointing right.
+   var rightCenter=wideMap.Map(-7,-3,0);
+   check(monitors[1].Contains(rightCenter),"wide right monitor reachable");
+  }
+  for(int j=0;j<25;j++,now+=20)wide.Sample(now,-12,-8,0);
+  bool visible=false;
+  foreach(var m in monitors)if(m.Contains(sink.At))visible=true;
+  check(visible,"wide preview lands on a monitor");
+  int gx=2500,gy=100;
+  HeadMouseController.Project(Array.ConvertAll(monitors,
+   m=>new CursorBounds(m.Left,m.Top,m.Width,m.Height)),ref gx,ref gy);
+  check(gx==2500&&gy==290,"gap projects to nearest visible pixel");
+  var kept=new[]{new CursorBounds(0,0,1920,1080),new CursorBounds(1920,290,1366,768)};
+  controller.Displays=kept;
+  controller.SetAirMouse(wideMap);
+  check(controller.Displays==kept,"SetAirMouse keeps every display");
+  // Stem squeezes: play/pause left, next right, previous middle.
+  var stem=new StemDecider();
+  check(stem.Push(StemDecider.PlayPause,true,1000)==StemAction.Left,"stem left");
+  check(stem.Push(StemDecider.PlayPause,true,1100)==StemAction.None,"stem repeat held");
+  check(stem.Push(StemDecider.PlayPause,false,1150)==StemAction.None,"stem release");
+  check(stem.Push(StemDecider.PlayPause,true,1200)==StemAction.None,"stem debounce");
+  check(stem.Push(StemDecider.PlayPause,false,1210)==StemAction.None,"stem release again");
+  check(stem.Push(StemDecider.PlayPause,true,1400)==StemAction.Left,"stem second squeeze");
+  check(stem.Push(StemDecider.NextTrack,true,1500)==StemAction.Right,"stem right");
+  check(stem.Push(StemDecider.PrevTrack,true,1600)==StemAction.Middle,"stem middle");
+  check(stem.Push(0x41,true,1700)==StemAction.None&&!StemDecider.IsMedia(0x41),"stem ignores other keys");
+  check(StemDecider.IsMedia(StemDecider.PlayPause)&&StemDecider.IsMedia(StemDecider.NextTrack),"stem media keys");
+  stem.Reset();
+  check(stem.Push(StemDecider.NextTrack,true,1650)==StemAction.Right,"stem reset clears debounce");
   Console.WriteLine("Air Mouse "+checks+" checks, "+bad+" failed");
   return bad;
  }

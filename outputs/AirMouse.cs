@@ -78,7 +78,8 @@ sealed class AirMouseMap {
   return map;
  }
  // Each adjacent pair and the center span one triangle. Extrapolate past the
- // inset targets to reach the outermost pixels, then clip to this monitor.
+ // inset targets to reach the outermost pixels, then clip to the virtual
+ // desktop. Steering projects the result onto a visible monitor pixel.
  public Point Map(Quaternion pose){
   if(determinant>0){
    var offset=Ray(pose)-forward;
@@ -135,6 +136,7 @@ sealed class AirMouseMap {
 sealed class AirMouseCalibration {
  readonly ICursorSink sink;
  readonly Rectangle screen;
+ readonly CursorBounds[] displays;
  readonly Queue<Tuple<long,Quaternion>> recent=new Queue<Tuple<long,Quaternion>>();
  readonly List<Quaternion> points=new List<Quaternion>();
  Quaternion? initial;
@@ -149,8 +151,15 @@ sealed class AirMouseCalibration {
   map.Horizontal=Math.Max(50,Math.Min(200,map.Horizontal+x));
   map.Vertical=Math.Max(50,Math.Min(200,map.Vertical+y));
  }
- public AirMouseCalibration(Rectangle bounds,ICursorSink cursor){
-  screen=bounds;sink=cursor;Restart();
+ public AirMouseCalibration(Rectangle bounds,ICursorSink cursor):this(bounds,cursor,null){}
+ // bounds is the virtual desktop. displays are the physical monitors inside
+ // it; the preview ring is projected onto visible pixels across the gaps,
+ // exactly where steering will put the real cursor.
+ public AirMouseCalibration(Rectangle bounds,ICursorSink cursor,Rectangle[] monitors){
+  screen=bounds;sink=cursor;
+  displays=monitors==null?null:Array.ConvertAll(monitors,
+   m=>new CursorBounds(m.Left,m.Top,m.Width,m.Height));
+  Restart();
  }
  public void Restart(){
   points.Clear();recent.Clear();initial=null;map=null;last=-1000;
@@ -181,6 +190,11 @@ sealed class AirMouseCalibration {
   last=now;
   CursorPoint=new Point((int)Math.Round(CursorPoint.X+(aim.X-CursorPoint.X)*alpha),
                         (int)Math.Round(CursorPoint.Y+(aim.Y-CursorPoint.Y)*alpha));
+  if(displays!=null){
+   int px=CursorPoint.X,py=CursorPoint.Y;
+   HeadMouseController.Project(displays,ref px,ref py);
+   CursorPoint=new Point(px,py);
+  }
   sink.MoveTo(CursorPoint.X,CursorPoint.Y);
  }
  public string Capture(long now){

@@ -498,20 +498,23 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  AirMouseMap LoadAirMouse(){
   try{
    var lines=File.ReadAllLines(AirPath);
-   if(lines.Length==3&&lines[0]==macros.LayoutKey){
-    foreach(var display in Screen.AllScreens)
-     if(display.Bounds.ToString()==lines[1])return AirMouseMap.Load(display.Bounds,lines[2]);
-   }
+   // Profiles map the whole virtual desktop. A pre-0.17 profile saved
+   // against one monitor only matches when that monitor is the whole
+   // desktop; otherwise it is ignored and calibration runs again.
+   if(lines.Length==3&&lines[0]==macros.LayoutKey&&
+      lines[1]==SystemInformation.VirtualScreen.ToString())
+    return AirMouseMap.Load(SystemInformation.VirtualScreen,lines[2]);
   }catch(IOException){}catch(UnauthorizedAccessException){}
   return null;
  }
  void GuideAirMouse(){
   if(macros.HeadMouseOn)macros.StopHeadMouseAndRecenter();
   string layout=macros.LayoutKey;
-  var screen=home.Visible&&home.WindowState!=FormWindowState.Minimized?Screen.FromControl(home):Screen.FromPoint(Cursor.Position);
+  var desktop=SystemInformation.VirtualScreen;
+  var monitors=Array.ConvertAll(Screen.AllScreens,display=>display.Bounds);
   Point previous=Cursor.Position;
   Func<bool> ready=()=>macros!=null&&macros.LiveAirPods&&layout==macros.LayoutKey;
-  using(var guide=new AirMouseGuide(screen.Bounds,home.Listening,ready)){
+  using(var guide=new AirMouseGuide(desktop,monitors,Screen.PrimaryScreen.Bounds,home.Listening,ready)){
    calibrating=true;airGuide=guide;SyncHeadMouseUi();
    macros.SetGuideSample(guide.Sample);
    try{
@@ -519,7 +522,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
      ExplainHeadMouse("Air Mouse calibration cancelled. Your previous profile is unchanged.");return;
     }
     try{
-     File.WriteAllLines(AirPath,new[]{layout,screen.Bounds.ToString(),guide.Data});
+     File.WriteAllLines(AirPath,new[]{layout,desktop.ToString(),guide.Data});
      ExplainHeadMouse("Air Mouse calibrated. Choose Enable Air Mouse to start pointing.");
     }catch(IOException){ExplainHeadMouse("Could not save Air Mouse calibration. Check folder permissions.");}
      catch(UnauthorizedAccessException){ExplainHeadMouse("Could not save Air Mouse calibration. Check folder permissions.");}
@@ -749,7 +752,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.16.1")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.0")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

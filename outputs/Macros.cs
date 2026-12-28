@@ -281,7 +281,7 @@ partial class Macros:Form {
  public bool LiveAirPods {get{return HeadMouseWpods&&!testing&&until==0;}}
  public string TrackerNote {get{
   if(Handheld){
-   if(headMouseOn)return "Air Mouse on. Hold Space to freeze. Ctrl+Alt+H stops steering.";
+   if(headMouseOn)return "Air Mouse on. Squeeze the stem to click. Hold Space to freeze. Ctrl+Alt+H stops steering.";
    if(!TrackerReady)return info.Text;
    if(!Tracking){
     if(info.Text.Contains("unavailable")||info.Text.StartsWith("Tracker ")||info.Text.StartsWith("Connect AirPods"))return info.Text;
@@ -289,7 +289,7 @@ partial class Macros:Form {
    }
    if(!LiveAirPods)return "Air Mouse needs the live WPods tracker.";
    if(!HasFreshMotion)return "Waiting for motion. Check that the handheld AirPod is streaming.";
-   return "Calibrate on this screen or enable your saved Air Mouse profile.";
+   return "Calibrate across all screens or enable your saved Air Mouse profile.";
   }
   if(tapEnabled&&LiveAirPods){
    if(time.ElapsedMilliseconds-received>500)return "Waiting for AirPods motion…";
@@ -347,7 +347,7 @@ partial class Macros:Form {
  var h=HeadMouseState;if(h!=null){try{h(on,note);}catch{}}}
  bool DisableHeadMouse(string note,bool notify){
  if(!headMouseOn)return false;
- headMouseOn=false;timer.Interval=tapEnabled?10:30;ResetMotion();gate.Release();
+ headMouseOn=false;StemClicks.Stop();timer.Interval=tapEnabled?10:30;ResetMotion();gate.Release();
  if(notify)NotifyHeadMouse(false,note);
  return true;}
  public bool ToggleHeadMouse(AirMouseMap air=null){
@@ -362,9 +362,11 @@ partial class Macros:Form {
   PrepareHeadMouse();
   if(Handheld)headMouse.SetAirMouse(air);
   headMouse.Reset();ApplyHeadMouseScale();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
+ // Stem squeezes click only while Air Mouse steers; every stop path unhooks.
+ if(Handheld)StemClicks.Start();
  // Poll faster than the 20 ms tracker period while steering.
  timer.Interval=10;
- NotifyHeadMouse(true,Handheld?"Air Mouse on. Hold Space to freeze. Ctrl+Alt+H stops steering.":"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
+ NotifyHeadMouse(true,Handheld?"Air Mouse on. Squeeze the stem to click, twice for right click. Hold Space to freeze. Ctrl+Alt+H stops steering.":"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
  return true;}
  // Ctrl+Alt+H stops Head Mouse. It does not recenter while tracking stays on.
  // When Head Mouse is already off this is a no-op, so gesture motion and the hold stay.
@@ -372,7 +374,7 @@ partial class Macros:Form {
  if(!headMouseOn)return;
  DisableHeadMouse("Head Mouse stopped.",true);}
  public void StopHeadMouseQuiet(){
- headMouseOn=false;
+ headMouseOn=false;StemClicks.Stop();
  timer.Interval=30;
  try{lock(headMouseLock){headMouseCalibrating=false;if(headMouse!=null)headMouse.Reset();}}catch{}
  try{gate.Release();}catch{}}

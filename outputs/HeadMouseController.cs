@@ -248,8 +248,9 @@ public sealed class HeadMouseController {
  bool handheld;
  internal void SetAirMouse(AirMouseMap map){
   handheld=true;motion.SetAirMouse(map);
-  var b=map.Screen;
-  Displays=new[]{new CursorBounds(b.Left,b.Top,b.Width,b.Height)};
+  // Displays stays every physical screen (PrepareHeadMouse sets it). The map
+  // spans the virtual desktop; Project lands the pointer on visible pixels
+  // when the aim crosses a gap between monitors.
  }
  public bool SetGuide(double[] g){return motion.SetGuide(g);}
  public CursorBounds[] Displays;

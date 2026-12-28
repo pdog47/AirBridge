@@ -1,16 +1,16 @@
-﻿# AirBridge 0.16.1 for Windows 11 x64
+﻿# AirBridge 0.17.0 for Windows 11 x64
 
 ## Air Mouse
 
-Use an AirPod in your hand as a pointer for one screen. This requires live motion from the bundled WPods tracker. Whether motion continues out of the ear can vary. Try turning the AirPod while watching the ring to check which bud is sending motion.
+Use an AirPod in your hand as a Wii Remote-style pointer across every screen. This requires live motion from the bundled WPods tracker. Whether motion continues out of the ear can vary. Try turning the AirPod while watching the ring to check which bud is sending motion.
 
-1. Connect your AirPods. Move Home to the display you want to control, select **Air Mouse** and choose **Start tracker** if needed. Hold the AirPod in a comfortable grip with the same end pointing toward the display throughout calibration.
+1. Connect your AirPods, select **Air Mouse** and choose **Start tracker** if needed. Hold the AirPod in a comfortable grip with the speaker end pointing toward the screens, and keep that grip throughout calibration.
 2. Choose **Calibrate Air Mouse**. First teach AirBridge your wrist movement. Aim at center, turn comfortably right, then return to center and tip down. Press Space at each of the three poses. The live ring is an estimate during this step. It does not need to touch any target.
-3. Test all corners. Right arrow increases horizontal sensitivity and Left decreases it. Up increases vertical sensitivity and Down decreases it. Press Space to save, R to restart or Esc to cancel. Voice click also supports “next point” and “cancel calibration”. Existing five-point profiles still work. Recalibrate for the new pointing behavior. Steering responds to changes in pointing direction. Sliding the AirPod sideways at a constant angle has no effect.
-4. Choose **Enable Air Mouse**. Hold **Space** to freeze the pointer and release to resume absolute aiming. Space also reaches the focused app. Use a regular mouse button, Dwell click or Voice click to select. Earbud tap and head tilt clicks are disabled in Air Mouse.
+3. Test your aim. The guide outlines every monitor with a center target; point at each screen and at the desktop corners. Right arrow increases horizontal sensitivity and Left decreases it. Up increases vertical sensitivity and Down decreases it. Press Space to save, R to restart or Esc to cancel. Voice click also supports “next point” and “cancel calibration”. Existing five-point profiles still work. Recalibrate for the new pointing behavior. Steering responds to changes in pointing direction. Sliding the AirPod sideways at a constant angle has no effect.
+4. Choose **Enable Air Mouse**. Squeeze the AirPod stem once to left-click and twice to right-click; a triple squeeze (previous track) middle-clicks. While steering, those squeezes are caught before media apps see them, so music does not toggle; stopping steering releases them. Hold **Space** to freeze the pointer and release to resume absolute aiming. Space also reaches the focused app. Dwell click, Voice click and a regular mouse button also select. Earbud tap and head tilt clicks are disabled in Air Mouse.
 5. Press **Ctrl+Alt+H** to stop. Changing modes, losing tracking or changing the display layout also stops steering. Air Mouse starts off each launch.
 
-The tray menu also offers Air Mouse and calibration. With Home hidden, calibration uses the display containing the cursor. The last saved screen and grip are in `AirBridge.airmouse.txt` beside the app, separate from Head Mouse. Recalibrate after changing displays, switching earbuds, or if aiming drifts after restarting tracking. If the guide says it is waiting for motion, check the WPods stream. A bud that stops reporting out of the ear cannot steer.
+The tray menu also offers Air Mouse and calibration, which always spans the whole desktop. The saved desktop layout and grip are in `AirBridge.airmouse.txt` beside the app, separate from Head Mouse. A profile saved by 0.16.1 for one screen is ignored on multi-monitor setups, so recalibrate once after updating. Every stem squeeze AirBridge receives while steering is logged to `AirBridge.stem.txt` beside the app; if clicks do nothing, check whether squeezes appear there. Recalibrate after changing displays, switching earbuds, or if aiming drifts after restarting tracking. If the guide says it is waiting for motion, check the WPods stream. A bud that stops reporting out of the ear cannot steer.
 
 ## Earbud tap (beta)
 
@@ -101,7 +101,7 @@ Start at sign-in and connecting when both buds are inserted are optional. The la
 
 ## Updates
 
-This copy is 0.16.1 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
+This copy is 0.17.0 (`Updates.Current` in Updates.cs). Home and the tray menu include Check for updates. The check reads https://api.github.com/repos/pdog47/AirBridge/releases/latest over HTTPS and sends no token. Another official URL is one HTTPS address on its own line in AirBridge.release.url beside AirBridge.exe.
 
 The published 0.9.1 app cannot install a file. Quit that copy and replace `AirBridge.exe` by hand. That manual step happens once.
 
