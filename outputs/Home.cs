@@ -127,29 +127,29 @@ class Home:Form {
   mouseStatus.Text=note;
  }
  void PointerCard(Panel panel){
-  headMode=Btn(panel,"Head Mouse",18,11,120,()=>SelectMode(false));
-  airMode=Btn(panel,"Air Mouse",137,11,113,()=>SelectMode(true));
+  headMode=Btn(panel,"Head Mouse",18,17,120,()=>SelectMode(false));
+  airMode=Btn(panel,"Air Mouse",142,17,113,()=>SelectMode(true));
   headMode.BackColor=accent;headMode.ForeColor=Color.White;
-  mouseStatus=Write(panel,"Start tracking to use your AirPods as a pointer.",266,7,402,44,13,false);
-  trackerButton=Btn(panel,"Start tracker",18,57,174,()=>StartTracking());
-  calibrateButton=Btn(panel,"Calibrate screens",202,57,188,()=>Calibrate());
-  mouseButton=Btn(panel,"Enable Head Mouse",400,57,268,()=>ToggleMouse());
+  mouseStatus=Write(panel,"Start tracking to use your AirPods as a pointer.",266,10,402,52,13,false);
+  trackerButton=Btn(panel,"Start tracker",18,68,174,()=>StartTracking());
+  calibrateButton=Btn(panel,"Calibrate screens",202,68,188,()=>Calibrate());
+  mouseButton=Btn(panel,"Enable Head Mouse",400,68,268,()=>ToggleMouse());
   mouseButton.BackColor=accent;mouseButton.ForeColor=Color.White;
-  precision=new CheckBox{Bounds=new Rectangle(18,108,185,30),Text="Precision mode",Checked=true};
-  dwell=new CheckBox{Bounds=new Rectangle(210,108,110,30),Text="Dwell click"};
-  delay=new NumericUpDown{Bounds=new Rectangle(324,111,65,28),Minimum=.5m,Maximum=5,Increment=.1m,DecimalPlaces=1,Value=1.5m,AccessibleName="Hover time in seconds"};
-  tap=new CheckBox{Bounds=new Rectangle(480,108,190,30),Text="Earbud tap (beta)"};
+  precision=new SlideSwitch{Bounds=new Rectangle(22,127,298,34),Text="Precision mode",Checked=true};
+  dwell=new SlideSwitch{Bounds=new Rectangle(22,224,298,34),Text="Dwell click"};
+  delay=new NumericUpDown{Bounds=new Rectangle(24,264,65,28),Minimum=.5m,Maximum=5,Increment=.1m,DecimalPlaces=1,Value=1.5m,AccessibleName="Hover time in seconds"};
+  tap=new SlideSwitch{Bounds=new Rectangle(365,224,298,34),Text="Earbud tap (beta)"};
   panel.Controls.AddRange(new Control[]{precision,dwell,delay,tap});
-  Write(panel,"seconds",396,108,78,30,14,false);
-  Write(panel,"Steady small movements",18,138,184,26,13,false);
-  Write(panel,"Hold still to click once",210,138,258,26,13,false);
-  tapHint=Write(panel,"Lightly tap the shell",480,138,190,26,13,false);
-  voice=new CheckBox{Bounds=new Rectangle(18,173,123,32),Text="Voice click"};
+  Write(panel,"seconds",94,262,72,30,14,false);
+  Write(panel,"Steady small movements",23,164,292,26,13,false);
+  Write(panel,"Hold still to click",170,264,152,26,13,false);
+  tapHint=Write(panel,"Lightly tap the shell",366,264,292,26,13,false);
+  voice=new SlideSwitch{Bounds=new Rectangle(365,127,298,34),Text="Voice click"};
   panel.Controls.Add(voice);
-  shortClick=new CheckBox{Bounds=new Rectangle(144,173,145,32),Text="Allow “click”"};
+  shortClick=new SlideSwitch{Bounds=new Rectangle(366,330,295,32),Text="Allow “click”"};
   panel.Controls.Add(shortClick);
   shortClick.CheckedChanged+=(s,e)=>VoiceStatus();
-  voiceNote=Write(panel,"Offline • default microphone",290,169,230,42,13,false);
+  voiceNote=Write(panel,"Offline • default microphone",366,160,298,55,13,false);
   voice.CheckedChanged+=(s,e)=>{if(voice.Checked)tap.Checked=false;Listen();};
   dwell.CheckedChanged+=(s,e)=>{if(dwell.Checked){tap.Checked=false;StopListening();}};
   tap.CheckedChanged+=(s,e)=>{
@@ -157,7 +157,7 @@ class Home:Form {
    if(TapChanged!=null)TapChanged(tap.Checked);
   };
   Disposed+=(s,e)=>{if(listener!=null)listener.Dispose();};
-  Btn(panel,"Head Dial",528,172,140,()=>OpenDial());
+  Btn(panel,"Head Dial",22,328,298,()=>OpenDial());
   try{
    if(System.IO.File.Exists(mousePrefs)){
     var values=System.IO.File.ReadAllLines(mousePrefs);
@@ -180,17 +180,17 @@ class Home:Form {
  MonitorAudio monitor=new MonitorAudio();
  Timer clock=new Timer{Interval=150};
  string id;
- Color ink=Color.FromArgb(28,36,48),accent=Color.FromArgb(0,99,177);
+ Color ink=Brand.Ink,accent=Brand.Accent;
  Action<BudListen> setListen;
  Label Write(Control parent,string text,int x,int y,int w,int h,float size,bool bold){
  var label=new Label{Text=text,Bounds=new Rectangle(x,y,w,h),ForeColor=ink,BackColor=Color.Transparent,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size,GraphicsUnit.Pixel)};
  parent.Controls.Add(label);return label;}
  Panel Card(int x,int y,int w,int h){
- var p=new Panel{Bounds=new Rectangle(x,y,w,h),BackColor=Color.White};
- p.Paint+=(s,e)=>e.Graphics.DrawRectangle(Pens.Gainsboro,0,0,p.Width-1,p.Height-1);Controls.Add(p);return p;}
+ var p=new Panel{Bounds=new Rectangle(x,y,w,h),ForeColor=ink,BackColor=Color.FromArgb(246,251,248)};
+ Brand.Round(p,16);Controls.Add(p);return p;}
  Button Btn(Control p,string title,int x,int y,int w,Action click){
  var b=new Button{Bounds=new Rectangle(x,y,w,36),Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=ink,Cursor=Cursors.Hand};
- b.FlatAppearance.BorderColor=Color.FromArgb(211,220,230);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
+ Brand.Round(b,14);b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
  void OpenSettings(){Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound");}
  void PaintListen(BudListen mode){
  both.BackColor=mode==BudListen.Both?accent:Color.White;both.ForeColor=mode==BudListen.Both?Color.White:ink;
@@ -198,57 +198,64 @@ class Home:Form {
  rightOnly.BackColor=mode==BudListen.SoloRight?accent:Color.White;rightOnly.ForeColor=mode==BudListen.SoloRight?Color.White:ink;
  }
  public Home(Icon icon,Action connect,Action leave,Action yeti,Action pods,CheckBox detection,Action macros,Action<BudListen> listenMode){
- Icon=icon;Text="AirBridge "+Updates.Current;BackColor=Color.FromArgb(242,246,251);Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
+ Icon=icon;Text="AirBridge "+Updates.Current;BackColor=Brand.Mist;Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
  setListen=listenMode;
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
- ClientSize=new Size(740,700);
- Write(this,"Home",25,14,114,44,29,true);
- gestures=Btn(this,"Gestures && macros",300,19,210,macros);
- settings=Btn(this,"Sound settings",530,19,184,OpenSettings);
- var top=Card(26,72,688,96);top.BackColor=Color.FromArgb(224,239,253);
- var image=new PictureBox{Image=icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(19,19,56,56)};top.Controls.Add(image);
+ ClientSize=new Size(740,712);
+ Brand.Title(this,26,8,186);
+
+ settings=Btn(this,"Sound settings",560,19,154,OpenSettings);
+ var top=Card(26,79,688,96);top.BackColor=Color.FromArgb(213,237,224);
+ var image=new BudArt{BackColor=top.BackColor,Bounds=new Rectangle(9,10,76,76)};top.Controls.Add(image);
  state=Write(top,"AirPods Pro",92,14,358,34,21,true);buds=Write(top,"",93,49,358,28,14,false);
  link=Btn(top,"Connect",462,8,210,connect);link.Bounds=new Rectangle(462,8,210,36);link.BackColor=accent;link.ForeColor=Color.White;
  drop=Btn(top,"Disconnect from this PC",462,52,210,leave);drop.Bounds=new Rectangle(462,52,210,36);
- var p=Card(26,182,337,179);Write(p,"Windows output",18,10,288,32,17,true);
+ var p=Card(26,236,337,169);Write(p,"Windows output",18,10,288,32,17,true);
  route=Write(p,"",18,48,300,26,14,false);format=Write(p,"",18,77,295,24,14,true);format.ForeColor=accent;
  meter=new ProgressBar{Bounds=new Rectangle(20,111,294,9),Style=ProgressBarStyle.Continuous};p.Controls.Add(meter);
  Write(p,"Live output level",18,130,296,27,13,false);
- var q=Card(377,182,337,179);Write(q,"Microphone",18,10,290,32,17,true);
+ var q=Card(377,236,337,169);Write(q,"Microphone",18,10,290,32,17,true);
  mic=Write(q,"",18,48,300,26,14,false);
  usb=Btn(q,"Yeti Orb",18,83,145,yeti);air=Btn(q,"AirPods",172,83,145,pods);
  Write(q,"Yeti is preferred on each connection.",18,130,305,26,13,false);
- var r=Card(26,375,337,131);auto=new CheckBox{Bounds=new Rectangle(20,12,299,32),Text="Automatic ear detection",Checked=detection.Checked};
+ var r=Card(26,415,337,123);auto=new SlideSwitch{Bounds=new Rectangle(20,12,299,32),Text="Automatic ear detection",Checked=detection.Checked};
  auto.CheckedChanged+=(s,e)=>detection.Checked=auto.Checked;detection.CheckedChanged+=(s,e)=>auto.Checked=detection.Checked;
  r.Controls.Add(auto);ear=Write(r,"",18,47,300,26,14,true);
  Write(r,"Remove one to pause. Return it within 45 seconds to resume supported players.",18,74,300,47,13,false);
- var t=Card(377,375,337,131);Write(t,"Stem controls",18,8,295,28,17,true);
+ var t=Card(377,415,337,123);Write(t,"Stem controls",18,8,295,28,17,true);
  Write(t,"Squeeze once       Play or pause\nTwice / three times       Next / previous\nPress and hold       Listening mode or Siri",18,38,306,83,14,false);
- var listen=Card(26,520,688,78);Write(listen,"AirPods listen mode",18,8,400,26,17,true);
+ var listen=Card(26,548,688,78);Write(listen,"AirPods listen mode",18,8,400,26,17,true);
  both=Btn(listen,"Both",18,36,140,()=>setListen(BudListen.Both));
  leftOnly=Btn(listen,"Left only",168,36,140,()=>setListen(BudListen.SoloLeft));
  rightOnly=Btn(listen,"Right only",318,36,140,()=>setListen(BudListen.SoloRight));
  listenNote=Write(listen,"Manual preference. Windows cannot mute one bud.",470,36,200,36,13,false);
  PaintListen(BudListen.Both);
- var pointer=Card(26,182,688,224);PointerCard(pointer);
- var more=Btn(this,"Audio controls",144,19,144,()=>{});
- bool audioPage=false;
- int upper=p.Top,lower=listen.Bottom-p.Height;
- Action page=()=>{
+ var pointer=Card(26,236,688,390);PointerCard(pointer);
+ var nav=Card(26,185,688,41);nav.BackColor=Brand.Mist;
+ var pointerTab=Btn(nav,"Pointer",4,3,224,()=>{});
+ var audioTab=Btn(nav,"Audio",232,3,224,()=>{});
+ gestures=Btn(nav,"Gestures",460,3,224,macros);
+ gestures.AccessibleName="Gestures and macros";
+ Action<bool> page=audioPage=>{
+  SuspendLayout();
   pointer.Visible=!audioPage;
-  p.Top=q.Top=audioPage?upper:lower;
-  r.Visible=t.Visible=listen.Visible=audioPage;
-  more.Text=audioPage?"Pointer controls":"Audio controls";
+  p.Visible=q.Visible=r.Visible=t.Visible=listen.Visible=audioPage;
+  pointerTab.BackColor=audioPage?Brand.Mist:accent;pointerTab.ForeColor=audioPage?ink:Color.White;
+  audioTab.BackColor=audioPage?accent:Brand.Mist;audioTab.ForeColor=audioPage?Color.White:ink;
+  gestures.BackColor=Brand.Mist;
+  ResumeLayout();
  };
- more.Click+=(s,e)=>{audioPage=!audioPage;page();};
- page();
- history=Write(this,"",26,610,692,36,13,false);history.AutoEllipsis=false;
- updates=Btn(this,"Check for updates",26,652,210,()=>Updates.Show(this));
- pointerHint=Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,652,465,36,13,true);
+ pointerTab.Click+=(s,e)=>page(false);audioTab.Click+=(s,e)=>page(true);
+ page(false);
+ history=Write(this,"",26,629,688,36,13,false);history.AutoEllipsis=false;
+ updates=Btn(this,"Check for updates",26,668,210,()=>Updates.Show(this));
+ pointerHint=Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,668,463,36,13,true);
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
- upper=pointer.Top;lower=listen.Bottom-p.Height;
+ history.BackColor=pointerHint.BackColor=Brand.Mist;Brand.Round(history,10);Brand.Round(pointerHint,10);
+  Shown+=(s,e)=>Brand.Glass(this);
+
  clock.Tick+=(s,e)=>{if(RefreshMouse!=null)RefreshMouse();};
- clock.Tick+=(s,e)=>{meter.Value=monitor.Read(id);format.Text=monitor.format;};
+ clock.Tick+=(s,e)=>{if(!meter.Visible)return;meter.Value=monitor.Read(id);format.Text=monitor.format;};
  VisibleChanged+=(s,e)=>clock.Enabled=Visible;
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  }

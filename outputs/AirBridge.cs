@@ -368,23 +368,18 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bool external=true,stayOff,offerBluetooth,leaving;
  string lastOut,lastMic;
  string[,] prior=new string[2,3], assigned=new string[2,3];
- Color ink=Color.FromArgb(26,37,48),blue=Color.FromArgb(0,103,178);
+ Color ink=Brand.Ink,blue=Brand.Accent;
  Label TextAt(string s,int y,int h,float size,bool bold){
  var l=new Label{Text=s,Bounds=new Rectangle(22,y,340,h),Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular),ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};Controls.Add(l);return l;}
  Button Action(string text,int x,int y,int w,Action click){
  var b=new Button{Text=text,Bounds=new Rectangle(x,y,w,37),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=ink,Cursor=Cursors.Hand};
- b.FlatAppearance.BorderColor=Color.FromArgb(208,218,227);b.Click+=(s,e)=>click();Controls.Add(b);return b;}
- static Icon MakeIcon(){
- using(var bmp=new Bitmap(64,64))using(var g=Graphics.FromImage(bmp)){
- g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
- g.FillEllipse(Brushes.DodgerBlue,1,1,62,62);
- foreach(int x in new[]{19,39}){g.FillEllipse(Brushes.White,x-4,15,18,17);g.FillRectangle(Brushes.White,x,25,8,23);}
- IntPtr h=bmp.GetHicon();var ic=(Icon)Icon.FromHandle(h).Clone();DestroyIcon(h);return ic;}}
+ Brand.Round(b,10);b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();Controls.Add(b);return b;}
+ static Icon MakeIcon(){return new Icon(typeof(Brand).Assembly.GetManifestResourceStream("Pup.ico"));}
  public Bridge(){
  Text="AirBridge";Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;
- BackColor=Color.FromArgb(243,247,251);FormBorderStyle=FormBorderStyle.None;
+ BackColor=Brand.Mist;FormBorderStyle=FormBorderStyle.None;
  ClientSize=new Size(384,518);StartPosition=FormStartPosition.Manual;TopMost=true;ShowInTaskbar=false;
- TextAt("AirBridge",13,36,16,true);Action("Home",213,14,94,OpenHome).BringToFront();popup=new Popup(ShowPanel);
+ Brand.Title(this,22,2,159);Action("Home",213,14,94,OpenHome).BringToFront();popup=new Popup(ShowPanel);
  Action("×",320,14,42,Hide);
  status=TextAt("",58,28,11,true);levels=TextAt("",87,26,9,false);
  output=TextAt("",121,26,10,false);input=TextAt("",148,26,10,false);
