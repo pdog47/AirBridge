@@ -372,8 +372,8 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  Label TextAt(string s,int y,int h,float size,bool bold){
  var l=new Label{Text=s,Bounds=new Rectangle(22,y,340,h),Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular),ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};Controls.Add(l);return l;}
  Button Action(string text,int x,int y,int w,Action click){
- var b=new Button{Text=text,Bounds=new Rectangle(x,y,w,37),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=ink,Cursor=Cursors.Hand};
- Brand.Round(b,10);b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();Controls.Add(b);return b;}
+ var b=new Button{Text=text,Bounds=new Rectangle(x,y,w,37),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(218,242,231),ForeColor=ink,Cursor=Cursors.Hand};
+ Brand.Round(b,18);b.FlatAppearance.BorderSize=0;b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();Controls.Add(b);return b;}
  static Icon MakeIcon(){return new Icon(typeof(Brand).Assembly.GetManifestResourceStream("Pup.ico"));}
  public Bridge(){
  Text="AirBridge";Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;
@@ -389,7 +389,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  hint=TextAt("",272,64,9,false);hint.AutoEllipsis=false;
  leave=Action("Disconnect from this PC",22,420,340,DisconnectPc);
  connect=Action("Connect",22,464,165,Connect);
- automatic=new CheckBox{Text="Automatic ear detection",Checked=true,Bounds=new Rectangle(22,344,330,30)};
+ automatic=new SlideSwitch{Text="Automatic ear detection",Checked=true,Bounds=new Rectangle(22,344,330,30)};
  Controls.Add(automatic);sensor=TextAt("",376,36,9,false);
  var tick=new Timer{Interval=150};tick.Tick+=(s,e)=>SensorTick();
 #if !AIRBRIDGE_TEST
@@ -414,7 +414,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  calibrateAirItem=new ToolStripMenuItem("Calibrate Air Mouse",null,(s,e)=>CalibrateMode(true));menu.Items.Add(calibrateAirItem);
  calibrateTimer.Tick+=(s,e)=>FinishHeadMouseCalibration();
  menu.Items.Add("Connect AirPods",null,(s,e)=>{ShowPanel();Connect();});menu.Items.Add("Disconnect from this PC",null,(s,e)=>{ShowPanel();DisconnectPc();});menu.Items.Add("Preview connection popup",null,(s,e)=>{if(lastOut!=null)popup.ShowStatus(battery.Count<0?"Ready for audio":battery.Read());else ShowPanel();});menu.Items.Add("Check for updates",null,(s,e)=>Updates.Show(this));menu.Items.Add("Exit AirBridge",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
- Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
+ Brand.Round(this,24);Deactivate+=(s,e)=>Hide();Shown+=(s,e)=>{Frost.Attach(this);int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);Position();};
  FormClosed+=(s,e)=>{poll.Stop();guardPoll.Stop();calibrateTimer.Stop();UnregisterDialHotkey();UnregisterHeadMouseHotkey();if(macros!=null){macros.StopHeadMouseQuiet();macros.Dispose();macros=null;}if(headDial!=null){headDial.Dispose();headDial=null;}home.Dispose();battery.Stop();tray.Visible=false;tray.Dispose();};
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
 #if AIRBRIDGE_TEST
@@ -777,7 +777,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.3")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.4")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

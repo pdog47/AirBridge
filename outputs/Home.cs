@@ -186,26 +186,37 @@ class Home:Form {
  var label=new Label{Text=text,Bounds=new Rectangle(x,y,w,h),ForeColor=ink,BackColor=Color.Transparent,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size,GraphicsUnit.Pixel)};
  parent.Controls.Add(label);return label;}
  Panel Card(int x,int y,int w,int h){
- var p=new Panel{Bounds=new Rectangle(x,y,w,h),ForeColor=ink,BackColor=Color.FromArgb(246,251,248)};
- Brand.Round(p,16);Controls.Add(p);return p;}
+ var p=new Panel{Bounds=new Rectangle(x,y,w,h),ForeColor=ink,BackColor=Color.FromArgb(209,235,226)};
+ Brand.Round(p,21);Controls.Add(p);return p;}
  Button Btn(Control p,string title,int x,int y,int w,Action click){
- var b=new Button{Bounds=new Rectangle(x,y,w,36),Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=ink,Cursor=Cursors.Hand};
- Brand.Round(b,14);b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
+ var b=new Button{Bounds=new Rectangle(x,y,w,36),Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(233,249,243),ForeColor=ink,Cursor=Cursors.Hand};
+ Brand.Round(b,18);b.FlatAppearance.BorderSize=0;b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
  void OpenSettings(){Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound");}
  void PaintListen(BudListen mode){
  both.BackColor=mode==BudListen.Both?accent:Color.White;both.ForeColor=mode==BudListen.Both?Color.White:ink;
  leftOnly.BackColor=mode==BudListen.SoloLeft?accent:Color.White;leftOnly.ForeColor=mode==BudListen.SoloLeft?Color.White:ink;
  rightOnly.BackColor=mode==BudListen.SoloRight?accent:Color.White;rightOnly.ForeColor=mode==BudListen.SoloRight?Color.White:ink;
  }
+ protected override void WndProc(ref Message m){
+  base.WndProc(ref m);
+  if(m.Msg==0x84 && m.Result==(IntPtr)1){
+   var pt=PointToClient(Cursor.Position);
+   if(pt.Y>=0&&pt.Y<settingsTop&&GetChildAtPoint(pt)==null)m.Result=(IntPtr)2;
+  }
+ }
+ int settingsTop;
  public Home(Icon icon,Action connect,Action leave,Action yeti,Action pods,CheckBox detection,Action macros,Action<BudListen> listenMode){
  Icon=icon;Text="AirBridge "+Updates.Current;BackColor=Brand.Mist;Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
  setListen=listenMode;
- StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
+ StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
  ClientSize=new Size(740,712);
  Brand.Title(this,26,8,186);
+ Btn(this,"\u2212",630,19,38,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
+ Btn(this,"\u00d7",676,19,38,Hide).AccessibleName="Close to tray";
+ Shown+=(s,e)=>Frost.Attach(this);
 
- settings=Btn(this,"Sound settings",560,19,154,OpenSettings);
- var top=Card(26,79,688,96);top.BackColor=Color.FromArgb(213,237,224);
+ settings=Btn(this,"Sound settings",454,19,166,OpenSettings);
+ var top=Card(26,79,688,96);top.BackColor=Color.FromArgb(218,242,231);
  var image=new BudArt{BackColor=top.BackColor,Bounds=new Rectangle(9,10,76,76)};top.Controls.Add(image);
  state=Write(top,"AirPods Pro",92,14,358,34,21,true);buds=Write(top,"",93,49,358,28,14,false);
  link=Btn(top,"Connect",462,8,210,connect);link.Bounds=new Rectangle(462,8,210,36);link.BackColor=accent;link.ForeColor=Color.White;
@@ -231,7 +242,7 @@ class Home:Form {
  listenNote=Write(listen,"Manual preference. Windows cannot mute one bud.",470,36,200,36,13,false);
  PaintListen(BudListen.Both);
  var pointer=Card(26,236,688,390);PointerCard(pointer);
- var nav=Card(26,185,688,41);nav.BackColor=Brand.Mist;
+ var nav=Card(26,185,688,41);nav.BackColor=Color.FromArgb(189,222,209);
  var pointerTab=Btn(nav,"Pointer",4,3,224,()=>{});
  var audioTab=Btn(nav,"Audio",232,3,224,()=>{});
  gestures=Btn(nav,"Gestures",460,3,224,macros);
@@ -240,9 +251,9 @@ class Home:Form {
   SuspendLayout();
   pointer.Visible=!audioPage;
   p.Visible=q.Visible=r.Visible=t.Visible=listen.Visible=audioPage;
-  pointerTab.BackColor=audioPage?Brand.Mist:accent;pointerTab.ForeColor=audioPage?ink:Color.White;
-  audioTab.BackColor=audioPage?accent:Brand.Mist;audioTab.ForeColor=audioPage?Color.White:ink;
-  gestures.BackColor=Brand.Mist;
+  pointerTab.BackColor=audioPage?nav.BackColor:Color.FromArgb(234,250,242);pointerTab.ForeColor=ink;
+  audioTab.BackColor=audioPage?Color.FromArgb(234,250,242):nav.BackColor;audioTab.ForeColor=ink;
+  gestures.BackColor=nav.BackColor;
   ResumeLayout();
  };
  pointerTab.Click+=(s,e)=>page(false);audioTab.Click+=(s,e)=>page(true);
@@ -251,6 +262,7 @@ class Home:Form {
  updates=Btn(this,"Check for updates",26,668,210,()=>Updates.Show(this));
  pointerHint=Write(this,"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse",251,668,463,36,13,true);
  using(var g=CreateGraphics()){float scale=g.DpiX/96f;Scale(new SizeF(scale,scale));}
+ settingsTop=top.Top;Brand.Round(this,24);
  history.BackColor=pointerHint.BackColor=Brand.Mist;Brand.Round(history,10);Brand.Round(pointerHint,10);
 
 
