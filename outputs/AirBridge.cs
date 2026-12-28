@@ -800,6 +800,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  try{if(bridge.headDial!=null){bridge.headDial.Dispose();bridge.headDial=null;}}catch(Exception){}
  try{bridge.Dispose();}catch(Exception){}}
  UiFit.Note("bad="+bad);
+ try{Console.WriteLine(File.ReadAllText(UiFit.Log));}catch(Exception){}
  return bad;}
 #endif
 }
