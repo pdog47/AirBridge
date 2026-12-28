@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    tags: ["v*"]
+    branches: [publish-airbridge-0.17.5]
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,6 +10,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 67d562b9d6af7cb62ce6ce558b52239c3531a8ab
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
@@ -28,4 +30,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF_NAME } else { "v" + ((Select-String -Path outputs\Updates.cs -Pattern 'Current = "([^"]+)"').Matches[0].Groups[1].Value) }
-          gh release create $tag outputs\AirBridge.exe AirBridge-Tracker.zip --title "AirBridge $tag" --generate-notes
+          gh release create $tag outputs\AirBridge.exe AirBridge-Tracker.zip --title "AirBridge $tag" --target 67d562b9d6af7cb62ce6ce558b52239c3531a8ab --generate-notes
