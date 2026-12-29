@@ -1,4 +1,4 @@
-# AirBridge 0.17.11 for Windows 11 x64
+# AirBridge 0.17.12 for Windows 11 x64
 
 ## Air Mouse
 

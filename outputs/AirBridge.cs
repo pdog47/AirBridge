@@ -76,6 +76,8 @@ static class Copy{
  foreach(string b in new[]{"success","handed","handoff","now on your","iphone has","back on your"})if(t.Contains(b))return true;
  return false;}}
 static class Routing{
+ public static bool MotionAvailable(bool blocked,string pods){return !blocked&&pods!=null;}
+ public static bool PreserveDefaults(bool initialized,string pods,bool force){return !initialized&&pods!=null&&!force;}
  public static bool Blocked(bool stayOff){return stayOff;}
  // null want restores prior only while that role is still our assignment and prior is still listed.
  public static string Step(ref Slot slot,string current,string want,bool priorListed){
@@ -367,6 +369,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  Button pods,yeti,leave,sound;
  bool external=true,stayOff,offerBluetooth,leaving;
  string lastOut,lastMic;
+ bool audioInitialized;
  string[,] prior=new string[2,3], assigned=new string[2,3];
  Color ink=Brand.Ink,blue=Brand.Accent;
  Label TextAt(string s,int y,int h,float size,bool bold){
@@ -716,8 +719,12 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  string target=external?y:m;
  bool blocked=Routing.Blocked(stayOff);
  bool connected=!blocked&&a!=null&&lastOut==null;
- if(!blocked&&(force||lastOut!=a))Route(0,a,o);
- if(!blocked&&(force||connected||target!=lastMic))Route(1,target,i);
+ macros.AirPodsConnected=Routing.MotionAvailable(blocked,a);
+ // Opening the pointer with an existing connection must respect the user's mixer.
+ bool preserve=Routing.PreserveDefaults(audioInitialized,a,force);
+ audioInitialized=true;
+ if(!blocked&&!preserve&&(force||lastOut!=a))Route(0,a,o);
+ if(!blocked&&!preserve&&(force||connected||target!=lastMic))Route(1,target,i);
  if(!blocked){lastOut=a;lastMic=target;}
  if(blocked){status.Text=Copy.Status;status.ForeColor=ink;connect.Enabled=!leaving;connect.Text="Connect";}
  else{
@@ -786,13 +793,17 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.11")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.12")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();
  bad+=HeadMouseTiltTests.Run();
  bad+=HeadMouseControllerTests.Run();
  bad+=AirMouseTests.Run();
+ if(!Routing.MotionAvailable(false,"pods")||Routing.MotionAvailable(true,"pods")||Routing.MotionAvailable(false,null))
+  UiFit.Miss(ref bad,"tracker availability follows connection");
+ if(!Routing.PreserveDefaults(false,"pods",false)||Routing.PreserveDefaults(false,"pods",true)||Routing.PreserveDefaults(true,"pods",false))
+  UiFit.Miss(ref bad,"preserve audio defaults on startup only");
  bad+=HeadDialLive.CheckHotkey(bridge);
  bad+=bridge.CheckHeadMouseHotkey();
  if(bridge.macros!=null)bad+=bridge.macros.CheckHeadMouseSafety();

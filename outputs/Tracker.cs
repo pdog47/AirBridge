@@ -9,6 +9,7 @@ partial class Macros {
  Button start,check,demo;
  Label info;
  bool testing,detected; CheckBox wpods,camera;
+ public bool AirPodsConnected;
  int loadedGaze=100; NumericUpDown gazeScale;
  string TrackerPath {get{return Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
  // Camera tracker mode: an external OpenTrack sender (for example the OpenTrack
@@ -67,7 +68,7 @@ partial class Macros {
  if(!wpods.Checked)info.Text="AAP interface accessible. Face forward when starting tracking.";
  }
  if(!run)return;
- if(!routed){info.Text="Connect AirPods as the current output first.";return;}
+ if(!AirPodsConnected){info.Text="Connect AirPods first. Speakers can stay selected.";return;}
  }
  testing=simulation;detected=false;ResetMotion();arm.Checked=false;arm.Enabled=!simulation;
  listen.Checked=true;if(socket==null){info.Text="UDP 4242 is unavailable.";return;}
