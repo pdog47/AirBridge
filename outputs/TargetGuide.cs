@@ -59,7 +59,7 @@ sealed class TargetGuide {
  // Until we know the center and two independent corner directions, show
  // relative motion only. This state must never participate in the fit.
  Quaternion? previous;
- double previewX,previewY;
+ double previewX,previewY,previewYaw,previewPitch;
  readonly AirMouseFilter previewFilter=new AirMouseFilter();
  public void RecenterPreview(){
   if(Learned)return;
@@ -69,13 +69,11 @@ sealed class TargetGuide {
  void RelativePreview(long now,Quaternion q){
   var bounds=Screens[Count/5];
   if(previous.HasValue){
-   // Signed quaternion increments stay continuous at the Euler wrap.
-   // Include roll so a tilted grip gets feedback even on a single-axis turn.
-   // Limit the accumulated position, so reversing from an edge responds immediately.
-   var d=AirMouseMap.Delta(previous.Value,q);
-   previewX=Math.Max(-1,Math.Min(1,previewX+(FlipEarlyX?-6:6)*(d.Y+.5*d.X)));
-   previewY=Math.Max(-1,Math.Min(1,previewY+(FlipEarlyY?-8:8)*(d.Z-.5*d.X)));
-  }
+   // Before two corners are known, use absolute yaw and pitch relative
+   // to the first sample. Rolling the bud is not a steering input.
+   previewX=Math.Max(-1,Math.Min(1,(FlipEarlyX?3:-3)*Math.Sin((Yaw-previewYaw)*Math.PI/180)));
+   previewY=Math.Max(-1,Math.Min(1,(FlipEarlyY?4:-4)*Math.Sin((Pitch-previewPitch)*Math.PI/180)));
+  }else{previewYaw=Yaw;previewPitch=Pitch;}
   previous=q;
   var p=AirMouseMap.Pixel(bounds,previewX,previewY);
   double x,y;
@@ -85,13 +83,12 @@ sealed class TargetGuide {
  void RefreshPreview(){
   partialMap=null;
   int step=Count%5;
-  if(step>=3)partialMap=AirMouseMap.Fit(Screens[Count/5],poses.Skip(Count-step).ToArray());
+  if(step>=3)partialMap=AirMouseMap.Pointing(Screens[Count/5],poses.Skip(Count-step).ToArray());
   if(Learned){
    Preview=(Map??partialMap).Map(poses.Last());
    previous=null;
   }else if(step==0||step==1||!previous.HasValue){
    RecenterPreview();
-   if(step==1)previous=poses.Last();
   }
  }
  public TargetGuide(Rectangle bounds,Rectangle[] screens){desktop=bounds;Screens=screens;}

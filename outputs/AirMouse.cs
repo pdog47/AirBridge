@@ -19,6 +19,26 @@ sealed class AirMouseMap {
  readonly Quaternion center;
  readonly Vector3[] corners=new Vector3[4];
  readonly Vector3 normal;
+ bool directional;
+ // Rotate the same local pointing axis at calibration and at runtime.
+ // Project onto the tangent plane at center. A local twist leaves this ray fixed.
+ Vector3 Direction(Quaternion pose){
+  var ray=Vector3.Transform(normal,Quaternion.Conjugate(center)*pose);
+  return Vector3.Cross(normal,ray)/Math.Max(.25f,Vector3.Dot(normal,ray));
+ }
+ public static AirMouseMap Pointing(Rectangle bounds,IList<Quaternion> poses,Vector3? common=null){
+  var map=Fit(bounds,poses);
+  if(map==null)return null;
+  if(common.HasValue)map=new AirMouseMap(bounds,poses,common);
+  map.directional=true;
+  for(int i=0;i<4;i++)
+   map.corners[i]=i+1<poses.Count?map.Direction(poses[i+1]):-map.corners[i-2];
+  for(int i=0;i<4;i++){
+   var a=map.corners[i];var b=map.corners[(i+1)%4];
+   if(!(a.Length()>.03f&&map.Area(a,b)>.1f*a.Length()*b.Length()))return null;
+  }
+  return map;
+ }
  // New profiles learn a pointing direction perpendicular to the two wrist
  // sweeps. Tracking that ray removes twists around the pointing axis.
  readonly Vector3 forward,right,down;
@@ -70,12 +90,12 @@ sealed class AirMouseMap {
   return new Point(signs[step-1].X<0?screen.Left+m:screen.Right-1-m,
                    signs[step-1].Y<0?screen.Top+m:screen.Bottom-1-m);
  }
- AirMouseMap(Rectangle screen,IList<Quaternion> points){
+ AirMouseMap(Rectangle screen,IList<Quaternion> points,Vector3? axis=null){
   Screen=screen;center=points[0];
   corners[0]=Delta(center,points[1]);corners[1]=Delta(center,points[2]);
   corners[2]=points.Count>3?Delta(center,points[3]):-corners[0];
   corners[3]=points.Count>4?Delta(center,points[4]):-corners[1];
-  normal=Vector3.Normalize(Vector3.Cross(corners[0]-corners[2],corners[1]-corners[3]));
+  normal=axis??Vector3.Normalize(Vector3.Cross(corners[0]-corners[2],corners[1]-corners[3]));
  }
  float Area(Vector3 a,Vector3 b){return Vector3.Dot(normal,Vector3.Cross(a,b));}
  public static AirMouseMap Fit(Rectangle screen,IList<Quaternion> points){
@@ -100,12 +120,21 @@ sealed class AirMouseMap {
    maps[i]=Fit(screens[i],poses.Skip(i*5).Take(5).ToArray());
    if(maps[i]==null)return null;
   }
-  return new AirMouseMap(bounds,poses){panels=maps,Bud=bud};
+  // Use one grip axis so twisting cannot change the winning monitor.
+  var axis=Vector3.Zero;
+  foreach(var panel in maps)axis+=Vector3.Dot(panel.normal,maps[0].normal)<0?-panel.normal:panel.normal;
+  axis=Vector3.Normalize(axis);
+  var rays=new AirMouseMap[maps.Length];
+  for(int i=0;i<maps.Length;i++){
+   var local=poses.Skip(i*5).Take(5).ToArray();
+   rays[i]=Pointing(screens[i],local,Vector3.Dot(maps[i].normal,axis)<0?-axis:axis);
+  }
+  return new AirMouseMap(bounds,poses){panels=rays.All(m=>m!=null)?rays:maps,Bud=bud};
  }
  // Compare the angular distance outside each panel's calibrated triangles.
  // Inside a panel, prefer the closest center if the measured regions overlap.
  double Score(Quaternion pose){
-  var d=Delta(center,pose);
+  var d=directional?Direction(pose):Delta(center,pose);
   for(int i=0;i<4;i++){
    int j=(i+1)%4;
    float a=Area(d,corners[j]),b=Area(corners[i],d);
@@ -130,7 +159,7 @@ sealed class AirMouseMap {
    double y=Vector3.Dot(forward,Vector3.Cross(right,offset))/determinant;
    return Pixel(Screen,Origin??Target(Screen,0),Reach(SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
   }
-  var d=Delta(center,pose);
+  var d=directional?Direction(pose):Delta(center,pose);
   for(int i=0;i<4;i++){
    int j=(i+1)%4;
    float a=Area(d,corners[j]),b=Area(corners[i],d);

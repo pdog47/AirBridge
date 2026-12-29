@@ -298,6 +298,7 @@ internal static class Program
         var sentStart = false;
         var headPackets = 0;
         bool reporting=false;
+        string? wear=null;
         var sentSamples = 0;
         var lastDisplay = Stopwatch.StartNew();
         var buffer = new byte[4096];
@@ -374,11 +375,15 @@ internal static class Program
 
                 foreach (var packet in framer.Push(chunk))
                 {
+                    var detail=StemReports.Status(packet);
+                    if(detail?.StartsWith("stem:wear:")==true)wear=detail;
+                    if(reporting && detail!=null)Console.Error.WriteLine(detail);
                     if(device is WPodsTransport && reporting!=StemReports.Requested){
                         bool desired=StemReports.Requested;
                         await device.WritePacketAsync(StemReports.Subscribe(desired),lifetime.Token);
                         reporting=desired;
                         Console.Error.WriteLine(reporting?"stem:on":"stem:off");
+                        if(reporting && wear!=null)Console.Error.WriteLine("stem:last-"+wear[5..]);
                     }
                     int press=StemReports.Decode(packet);
                     if(reporting && press>0 && StemReports.Requested)Console.Error.WriteLine("stem:"+press);
@@ -2581,6 +2586,13 @@ internal sealed class RawDump : IAsyncDisposable
 internal static class StemReports {
     public static volatile bool Requested;
     public static byte[] Subscribe(bool on) => [4,0,4,0,9,0,0x39,(byte)(on?15:0),0,0,0];
+    // Restrict diagnostics to ear status and stem-specific notifications.
+    public static string? Status(byte[] packet) => packet switch {
+        [4,0,4,0,6,0,var first,var second,..] => $"stem:wear:{first},{second}",
+        [4,0,4,0,9,0,0x39,var mask,..] => $"stem:control:{mask:X2}",
+        [4,0,4,0,0x19,var sub,var kind,..] => $"stem:report:{sub:X2},{kind:X2}",
+        _ => null
+    };
     public static int Decode(byte[] packet) =>
         packet is [4,0,4,0,0x19,0,>=5 and <=7,..] ? packet[6]-4 : 0;
 }

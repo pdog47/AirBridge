@@ -98,6 +98,10 @@ internal sealed class WPodsTransport : IAapTransport {
             await client.WritePacketAsync(StemReports.Subscribe(on),ct);
             if(await server.ReadAsync(b,ct)!=11||b[6]!=0x39||b[7]!=(on?15:0))throw new Exception("Stem control");
         }
+        if(StemReports.Status([4,0,4,0,6,0,1,2])!="stem:wear:1,2"||
+           StemReports.Status(StemReports.Subscribe(true))!="stem:control:0F"||
+           StemReports.Status([4,0,4,0,25,0,8])!="stem:report:00,08"||
+           StemReports.Status([4,0,4,0,9,0,5,2])!=null)throw new Exception("Stem diagnostics");
         for(byte i=5;i<=8;i++){
             await server.WriteAsync(new byte[]{0,4,0,4,0,25,0,i,0,4,0,4,0},ct);
             int length=await client.ReadAsync(b,ct);

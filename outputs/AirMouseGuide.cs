@@ -144,14 +144,14 @@ sealed class AirMouseGuide:Form {
    var box=monitors[i];box.Offset(-screen.Left,-screen.Top);
    int bh=Math.Max(16,Math.Min(26,box.Width/40));
    string command=stem?"Squeeze once or press Space":"Press Space";
-   string title=review?"Test your aim":i==index?"Aim at the gold target":"Look for the gold target on screen "+(index+1);
+   string title=review?"Test your aim":i==index?"Point your wrist at gold. Keep a steady grip.":"Look for the gold target on screen "+(index+1);
    string note=!live?"Waiting for motion from the tracker":warning!=null&&now<warningUntil?warning:
     review?command+" to save":i==index?(session.AutoHold?"Hold still   "+session.HoldPercent+"%   •   "+(session.Precision?"A":"D")+" turns off auto capture":command+"   •   D 1.4s / A 2s hold"):"Point "+(session.Count+1)+" of "+monitors.Length*5;
    using(var font=new Font("Segoe UI Semibold",bh,GraphicsUnit.Pixel)){
     Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);
     write(title,box.Height/4,Color.White);
-    if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"H flips left/right   •   V flips up/down   •   C centers",box.Height/4+bh*2,mint);
+    if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Ignore the ring until 3 points   •   H / V flip   •   C centers",box.Height/4+bh*2,mint);
     if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°    •    Presses {3}",session.Yaw,session.Pitch,session.Roll,presses)+(StemClicks.Direct?"   •   Direct":""),box.Height/10-bh,muted);
     write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
     write((review?"H flips left/right   •   ":"")+"Backspace   Undo      •      Esc   Cancel",box.Height*3/4,muted);

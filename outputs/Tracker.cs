@@ -13,7 +13,7 @@ partial class Macros {
  int loadedGaze=100; NumericUpDown gazeScale;
  string selectedTracker;
  string TrackerPath {get{return selectedTracker??Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
- const string StemHash="98487721B0D687396DD4C0374E4DB45CCC5175DD012E96DDBA585182DD69DB09";
+ const string StemHash="6563D417D3B549F12B0A2CE71304B26F5DC780F7FD6EC51F6D7C4CE1E80263EB";
  static bool VerifiedTracker(string path){
   if(!File.Exists(path)||new FileInfo(path).Length!=96456931)return false;
   using(var sha=System.Security.Cryptography.SHA256.Create())
@@ -30,7 +30,7 @@ partial class Macros {
    if(VerifiedTracker(dest))return dest;
    temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
    System.Net.ServicePointManager.SecurityProtocol|=System.Net.SecurityProtocolType.Tls12;
-   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.14/aap-headtracker.exe");
+   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.15/aap-headtracker.exe");
    request.UserAgent="AirBridge";request.Timeout=15000;request.ReadWriteTimeout=20000;
    using(var response=request.GetResponse()){
     if(response.ResponseUri.Scheme!="https"||response.ContentLength>96456931)return null;

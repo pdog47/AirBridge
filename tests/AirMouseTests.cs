@@ -93,11 +93,11 @@ static class AirMouseTests {
    motion.Sample(340,20,30,0);
    check(motion.Preview==c&&motion.Count==0,"manual preview center");
    motion.Sample(360,20,30,10);
-   check(motion.Preview!=c,"roll responds before capture");
+   check(motion.Preview==c,"finger roll does not steer early preview");
    motion.Sample(700,0,0,0);
    for(int k=1;k<=10;k++)motion.Sample(700+20*k,-7*k,0,0);
    int edge=motion.Preview.X;
-   motion.Sample(920,-65,0,0);
+   motion.Sample(920,-10,0,0);
    check(b.Contains(motion.Preview)&&motion.Preview.X<edge,"reverse from saturated edge");
    using(var ui=new AirMouseGuide(b,new[]{b},b,'L',()=>true))
    using(var image=new Bitmap(b.Width,b.Height)){
@@ -109,6 +109,14 @@ static class AirMouseTests {
    }
   }
   {
+   var rays=new[]{Quaternion.Identity,AirMouseMap.Pose(12,8,0),AirMouseMap.Pose(-12,8,0),AirMouseMap.Pose(-12,-8,0),AirMouseMap.Pose(12,-8,0)};
+   var aimRay=AirMouseMap.Panels(screen,new[]{screen},rays,'L');
+   var offCenter=AirMouseMap.Pose(-7,4,0);
+   var rayBase=aimRay.Map(offCenter);
+   foreach(float twist in new[]{-.9f,-.4f,.4f,.9f}){
+    var point=aimRay.Map(offCenter*Quaternion.CreateFromAxisAngle(Vector3.UnitX,twist));
+    check(Math.Abs(point.X-rayBase.X)<=1&&Math.Abs(point.Y-rayBase.Y)<=1,"off-axis pointing rejects twist "+twist);
+   }
    var boxes=new[]{new Rectangle(0,0,1920,1080),new Rectangle(-1440,-1600,1440,2560)};
    var bounds=Rectangle.Union(boxes[0],boxes[1]);
    var guide2=new TargetGuide(bounds,boxes){Bud='R'};

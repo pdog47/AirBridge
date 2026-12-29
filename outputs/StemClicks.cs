@@ -81,7 +81,9 @@ static class StemClicks {
  }
  public static void Report(string line){
   if(ready==null)return;
-  if(line=="stem:on"||line=="stem:off"){Log(line);return;}
+  if(line=="stem:on"||line=="stem:off"||line.StartsWith("stem:wear:")||
+     line.StartsWith("stem:last-wear:")||line.StartsWith("stem:control:")||
+     line.StartsWith("stem:report:")){Log(line);return;}
   int key=DirectKey(line);
   if(key==0)return;
   Direct=true;
