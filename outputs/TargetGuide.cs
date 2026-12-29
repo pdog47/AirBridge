@@ -18,6 +18,22 @@ sealed class TargetGuide {
  public bool Learned {get{return Map!=null||partialMap!=null;}}
  public bool HasPreview {get{return Learned||previous.HasValue;}}
  public double Yaw,Pitch,Roll;
+ public bool FlipEarlyY=true;
+ public bool AutoHold {get;private set;}
+ public int HoldPercent {get;private set;}
+ long stillSince=-1;
+ Quaternion anchor;
+ public void ToggleHold(){AutoHold=!AutoHold;ResetHold();}
+ public void ResetHold(){stillSince=-1;HoldPercent=0;}
+ void TrackHold(long now,Quaternion q){
+  if(!AutoHold||Map!=null)return;
+  // Stay disarmed near the last pose. Each new target needs separate movement.
+  if(Count>0&&AirMouseMap.Delta(poses.Last(),q).Length()<.025f){ResetHold();return;}
+  if(stillSince<0||AirMouseMap.Delta(anchor,q).Length()>.018f){
+   anchor=q;stillSince=now;
+  }
+  HoldPercent=(int)Math.Min(100,(now-stillSince)/14);
+ }
 
  // Until we know the center and two independent corner directions, show
  // relative motion only. This state must never participate in the fit.
@@ -37,7 +53,7 @@ sealed class TargetGuide {
    // Limit the accumulated position, so reversing from an edge responds immediately.
    var d=AirMouseMap.Delta(previous.Value,q);
    previewX=Math.Max(-1,Math.Min(1,previewX+6*(d.Y+.5*d.X)));
-   previewY=Math.Max(-1,Math.Min(1,previewY+8*(d.Z-.5*d.X)));
+   previewY=Math.Max(-1,Math.Min(1,previewY+(FlipEarlyY?-8:8)*(d.Z-.5*d.X)));
   }
   previous=q;
   var p=AirMouseMap.Pixel(bounds,previewX,previewY);
@@ -61,19 +77,22 @@ sealed class TargetGuide {
  public bool Fresh(long now){return now>=last&&now-last<=200;}
  public void Sample(long now,double y,double p,double r){
   if(!(Math.Abs(y)<=360&&Math.Abs(p)<=360&&Math.Abs(r)<=360))return;
-  if(!Fresh(now)){samples.Clear();RecenterPreview();}
+  if(!Fresh(now)){samples.Clear();RecenterPreview();ResetHold();}
   last=now;Yaw=y;Pitch=p;Roll=r;
   var q=AirMouseMap.Pose(y,p,r);
   while(samples.Count>0&&now-samples.Peek().Item1>330)samples.Dequeue();
   samples.Enqueue(Tuple.Create(now,q));
+  TrackHold(now,q);
   if(Learned)Preview=(Map??partialMap).Map(q);
   else RelativePreview(now,q);
  }
  public void Undo(){
+  ResetHold();
   if(Count>0)poses.RemoveAt(Count-1);else Bud=(char)0;
   Map=null;samples.Clear();RefreshPreview();
  }
  public string Capture(long now){
+  ResetHold();
   if(Map!=null||Count>=Screens.Length*5)return "Review your aim.";
   if(!Fresh(now))return "Waiting for motion. Check the tracker.";
   // Average the stable lead-in, excluding the last instant of pinch motion.

@@ -62,6 +62,8 @@ sealed class AirMouseGuide:Form {
    if(e.KeyCode==Keys.Escape)Close();
    else if(e.KeyCode==Keys.Space&&clock.ElapsedMilliseconds>500)CapturePoint();
    else if(e.KeyCode==Keys.C&&!session.Learned){session.RecenterPreview();Invalidate();}
+   else if(e.KeyCode==Keys.V&&!session.Learned){session.FlipEarlyY=!session.FlipEarlyY;session.RecenterPreview();Invalidate();}
+   else if(e.KeyCode==Keys.D&&session.Map==null){session.ToggleHold();warning=null;Invalidate();}
    else if(e.KeyCode==Keys.Back&&Bud!=0){
     if(session.Count>0)session.Undo();warning=null;
     Invalidate();
@@ -73,12 +75,17 @@ sealed class AirMouseGuide:Form {
    Invalidate();
   };
  }
+ protected override void WndProc(ref Message m){
+  if(m.Msg==0x0319&&StemClicks.GuideCommand(m.LParam)){m.Result=(IntPtr)1;return;}
+  base.WndProc(ref m);
+ }
+ int presses;
  bool stem;
  long accepted=-1000;
  void StartStem(){
   stem=StemClicks.Start(this,()=>Visible&&Bud!=0&&DialogResult==DialogResult.None,()=>{
    long stamp=clock.ElapsedMilliseconds;
-   BeginInvoke(new Action(()=>{if(!IsDisposed&&Visible&&Bud!=0&&clock.ElapsedMilliseconds-stamp<250)CapturePoint();}));
+   BeginInvoke(new Action(()=>{if(!IsDisposed&&Visible&&Bud!=0&&clock.ElapsedMilliseconds-stamp<500){presses++;CapturePoint();}}));
   });
   Invalidate();
  }
@@ -87,7 +94,10 @@ sealed class AirMouseGuide:Form {
   base.Dispose(disposing);
  }
  public void Sample(double yaw,double pitch,double roll){
-  if(Visible&&Bud!=0&&DialogResult==DialogResult.None)session.Sample(clock.ElapsedMilliseconds,yaw,pitch,roll);
+  if(!Visible||Bud==0||DialogResult!=DialogResult.None)return;
+  session.Sample(clock.ElapsedMilliseconds,yaw,pitch,roll);
+  if(!ContainsFocus){session.ResetHold();return;}
+  if(session.Map==null&&session.HoldPercent==100)CapturePoint();
  }
  public void CapturePoint(){
   long now=clock.ElapsedMilliseconds;
@@ -135,13 +145,13 @@ sealed class AirMouseGuide:Form {
    string command=stem?"Squeeze once or press Space":"Press Space";
    string title=review?"Test your aim":i==index?"Aim at the gold target":"Look for the gold target on screen "+(index+1);
    string note=!live?"Waiting for motion from the tracker":warning!=null&&now<warningUntil?warning:
-    review?command+" to save":i==index?command+" while holding steady":"Point "+(session.Count+1)+" of "+monitors.Length*5;
+    review?command+" to save":i==index?(session.AutoHold?"Hold still   "+session.HoldPercent+"%   •   D turns off auto capture":command+"   •   D for hold capture"):"Point "+(session.Count+1)+" of "+monitors.Length*5;
    using(var font=new Font("Segoe UI Semibold",bh,GraphicsUnit.Pixel)){
     Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);
     write(title,box.Height/4,Color.White);
-    if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Ring is approximate. Aim at gold. C centers ring.",box.Height/4+bh*2,mint);
-    if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°",session.Yaw,session.Pitch,session.Roll),box.Height/10-bh,muted);
+    if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Early aim   •   V flips vertical   •   C centers",box.Height/4+bh*2,mint);
+    if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°    •    Presses {3}",session.Yaw,session.Pitch,session.Roll,presses),box.Height/10-bh,muted);
     write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
     write("Backspace   Undo      •      Esc   Cancel",box.Height*3/4,muted);
    }

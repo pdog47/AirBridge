@@ -13,6 +13,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.17.10
+
+Corrected vertical movement in the initial calibration preview. V reverses it for other grips. The guide shows the number of play/pause presses received and listens for Windows app commands. When available, the silent media session uses the AirPods stereo output. If the stem sends no command, press D to capture targets by holding still.
+
 ## Release 0.17.9
 
 A mint ring now follows wrist movement from the first live sample on each monitor. During the first three points it shows approximate movement. Aim at gold even if the ring is off. Press C to center the provisional ring without changing any captures. The pointer stays free throughout calibration.

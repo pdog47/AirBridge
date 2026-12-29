@@ -1,3 +1,4 @@
+using Windows.Devices.Enumeration;
 using Windows.Media;
 using Windows.Media.Playback;
 using Windows.Media.Core;
@@ -6,13 +7,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// Stem squeezes as Air Mouse clicks. Out of the ear, one squeeze sends the
-// Windows play/pause media command and a double squeeze sends next track.
-// While Air Mouse steering is on, a low-level keyboard hook catches those
-// commands before any media app sees them: play/pause clicks left, next
-// track clicks right, previous track clicks middle. The hook is installed
-// only while steering and removed on every path that stops it, so media
-// keys behave normally the rest of the time.
+// Windows may deliver media commands from the stem or other devices.
+// During calibration these commands must never synthesize mouse clicks.
 enum StemAction { None, Left, Right, Middle }
 
 // Pure decision logic, kept apart from the hook so tests can drive it.
@@ -25,6 +21,15 @@ sealed class StemDecider {
  readonly bool[] down=new bool[3];
  static int Slot(int vk){
   return vk==PlayPause?0:vk==NextTrack?1:vk==PrevTrack?2:-1;
+ }
+ public static int AppCommand(long param){
+  int code=(int)((param>>16)&0xfff);
+  switch(code){
+   case 14:case 46:case 47:return PlayPause;
+   case 11:return NextTrack;
+   case 12:return PrevTrack;
+   default:return 0;
+  }
  }
  public static bool IsMedia(int vk){return Slot(vk)>=0;}
  public StemAction Push(int vk,bool isDown,long now){
@@ -113,6 +118,15 @@ static class StemClicks {
   }catch{}
   return CallNextHookEx(hook,code,wParam,lParam);
  }
+ public static bool GuideCommand(IntPtr param){
+  if(capture==null)return false;
+  int vk=StemDecider.AppCommand(param.ToInt64());
+  if(vk==0)return false;
+  var action=decider.Command(vk,clock.ElapsedMilliseconds);
+  Log("WM_APPCOMMAND "+vk+" action="+action);
+  if(action!=StemAction.None)Click(action);
+  return true;
+ }
  static void Click(StemAction action){
   if(ready==null||!ready()){Log("ignored: no fresh motion");return;}
   // Never synthesize a mouse event in the guide. Post outside the keyboard hook.
@@ -131,6 +145,11 @@ static class StemClicks {
    File.AppendAllText(Path.Combine(Application.StartupPath,"AirBridge.stem.txt"),
     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+" "+line+"\r\n");
   }catch{}
+ }
+ internal static bool StereoAirPods(string name){
+  if(string.IsNullOrEmpty(name))return false;
+  name=name.ToLowerInvariant();
+  return name.Contains("airpods")&&!name.Contains("hands-free")&&!name.Contains("hands free")&&!name.Contains("headset");
  }
 sealed class StemSession:IDisposable {
  readonly Control owner;
@@ -165,10 +184,39 @@ sealed class StemSession:IDisposable {
    silencePath=Path.Combine(Path.GetTempPath(),"AirBridge-stem-"+Guid.NewGuid().ToString("N")+".wav");
    File.WriteAllBytes(silencePath,silence.ToArray());
    player.Source=MediaSource.CreateFromUri(new Uri(silencePath));
-   player.Volume=0;player.IsLoopingEnabled=true;player.Play();
-   controls.PlaybackStatus=MediaPlaybackStatus.Playing;
+   player.Volume=0;player.IsLoopingEnabled=true;
+   player.MediaFailed+=OnFailed;
+   PlayOnHeadphones();
 
   }catch{Dispose();throw;}
+ }
+ void OnFailed(MediaPlayer sender,MediaPlayerFailedEventArgs args){
+  if(!disposed)Log("media session failed: "+args.Error);
+ }
+ // Keep the silent session on the stereo AirPods endpoint even when TV
+ // speakers are the user's default. Never change the Windows default.
+ async void PlayOnHeadphones(){
+  try{
+   var lookup=DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
+   long deadline=clock.ElapsedMilliseconds+1500;
+   while(lookup.Status==Windows.Foundation.AsyncStatus.Started){
+    if(disposed||clock.ElapsedMilliseconds>deadline){lookup.Cancel();throw new TimeoutException();}
+    await System.Threading.Tasks.Task.Delay(30);
+   }
+   var devices=lookup.GetResults();
+   if(disposed)return;
+   DeviceInformation match=null;
+   foreach(var d in devices){
+    if(!d.IsEnabled||!StereoAirPods(d.Name))continue;
+    if(match!=null){match=null;break;}
+    match=d;
+   }
+   if(match!=null){player.AudioDevice=match;Log("silent playback routed to AirPods");}
+   else Log("no unique AirPods output; using default");
+  }catch(Exception e){Log("media routing unavailable: "+e.GetType().Name);}
+  if(disposed)return;
+  try{player.Play();controls.PlaybackStatus=MediaPlaybackStatus.Playing;}
+  catch(Exception e){Log("playback unavailable: "+e.GetType().Name);}
  }
  void OnButton(SystemMediaTransportControls sender,SystemMediaTransportControlsButtonPressedEventArgs args){
   int vk;
@@ -194,7 +242,7 @@ sealed class StemSession:IDisposable {
    controls.PlaybackStatus=MediaPlaybackStatus.Closed;
    controls.IsEnabled=false;
   }}catch(Exception e){Log(e.Message);}
-  try{if(player!=null)player.Dispose();}catch(Exception e){Log(e.Message);}
+  try{if(player!=null){player.MediaFailed-=OnFailed;player.Dispose();}}catch(Exception e){Log(e.Message);}
   if(silence!=null)silence.Dispose();
   try{if(silencePath!=null)File.Delete(silencePath);}catch(IOException){}
  }

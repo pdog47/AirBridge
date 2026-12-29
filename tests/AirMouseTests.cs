@@ -39,6 +39,32 @@ static class AirMouseTests {
   Action<bool,string> check=(ok,name)=>{checks++;if(!ok)UiFit.Miss(ref bad,"Air Mouse "+name);};
   var screen=new Rectangle(-1920,-120,1920,1080);
   {
+   foreach(int code in new[]{14,46,47})
+    check(StemDecider.AppCommand((long)(code|0x1000)<<16)==StemDecider.PlayPause,"app media command "+code);
+   check(StemDecider.AppCommand(10<<16)==0,"volume cannot capture");
+   check(StemClicks.StereoAirPods("Headphones (My Airpods)"),"stereo output");
+   check(!StemClicks.StereoAirPods("Headset (My AirPods)")&&!StemClicks.StereoAirPods("AirPods Hands-Free")&&!StemClicks.StereoAirPods("TV"),"skip headset and unrelated outputs");
+   var dwell=new TargetGuide(screen,new[]{screen}){Bud='R'};
+   long tick=0;
+   Action<double,double,int> wait=(y,p,n)=>{
+    for(int j=0;j<n;j++,tick+=20)dwell.Sample(tick,y+.16*Math.Sin(j),p,0);
+   };
+   wait(0,0,80);check(dwell.HoldPercent==0,"hold opt-in");
+   dwell.ToggleHold();wait(0,0,50);tick+=500;wait(0,0,30);
+   check(dwell.HoldPercent<50,"gap cancels pending hold");
+   wait(5,0,30);check(dwell.HoldPercent<50,"movement resets hold");
+   double[,] positions={{0,0},{12,8},{-12,8},{-12,-8},{12,-8}};
+   for(int i=0;i<5;i++){
+    wait(positions[i,0],positions[i,1],74);
+    check(dwell.HoldPercent==100&&dwell.Capture(tick)==null,"steady target "+i);
+    wait(positions[i,0],positions[i,1],85);
+    check(dwell.HoldPercent==0&&dwell.Count==i+1,"no repeat "+i);
+   }
+   wait(0,0,85);
+   check(dwell.Map!=null&&dwell.HoldPercent==0,"review cannot auto-save");
+   check(dwell.Map!=null&&dwell.Map.Map(0,6,0).Y<AirMouseMap.Target(screen,0).Y,"learned pitch independent of early inversion");
+  }
+  {
    var b=new Rectangle(-800,-600,800,600);
    var motion=new TargetGuide(b,new[]{b}){Bud='R'};
    var c=AirMouseMap.Target(b,0);
@@ -50,7 +76,12 @@ static class AirMouseTests {
    motion.Sample(300,0,0,0);
    check(motion.Preview==c,"resume resets approximate preview");
    motion.Sample(320,-6,5,0);
-   check(motion.Preview.X>c.X+20&&motion.Preview.Y<c.Y-20,"both axes before capture");
+   check(motion.Preview.X>c.X+20&&motion.Preview.Y>c.Y+20,"corrected pitch and unchanged yaw before capture");
+   motion.FlipEarlyY=false;
+   motion.RecenterPreview();
+   motion.Sample(325,0,0,0);motion.Sample(335,-6,5,0);
+   check(motion.Preview.X>c.X+20&&motion.Preview.Y<c.Y-20,"vertical toggle only changes early pitch");
+   motion.FlipEarlyY=true;
    motion.RecenterPreview();
    motion.Sample(340,20,30,0);
    check(motion.Preview==c&&motion.Count==0,"manual preview center");
