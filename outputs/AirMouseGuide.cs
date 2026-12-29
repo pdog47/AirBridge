@@ -1,96 +1,102 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
+sealed class BudPicker:Form {
+ public char Choice {get;private set;}
+ public BudPicker(){
+  Text="AirBridge Point & Squeeze | Choose your AirPod";
+  StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
+  MaximizeBox=MinimizeBox=false;ShowInTaskbar=false;
+  AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(510,214);
+  BackColor=Color.FromArgb(12,25,44);ForeColor=Color.White;
+  Font=new Font("Segoe UI",16,GraphicsUnit.Pixel);
+  Controls.Add(new Label{Text="Which AirPod are you holding?",TextAlign=ContentAlignment.MiddleCenter,
+   Bounds=new Rectangle(0,12,510,48),Font=new Font("Segoe UI Semibold",23,GraphicsUnit.Pixel)});
+  foreach(char bud in "LR"){
+   var b=new Button{Text=AirMouseMap.BudLabel(bud)+"  ("+bud+")",FlatStyle=FlatStyle.Flat,
+    Bounds=new Rectangle(bud=='L'?24:265,76,221,66),BackColor=Color.FromArgb(24,48,80),
+    ForeColor=Color.FromArgb(86,237,200)};
+   b.Click+=(s,e)=>SelectBud(bud);Controls.Add(b);
+  }
+  Controls.Add(new Label{Text="Click a button or press L or R. Esc cancels.",TextAlign=ContentAlignment.MiddleCenter,
+   Bounds=new Rectangle(0,151,510,46)});
+ }
+ void SelectBud(char bud){Choice=bud;DialogResult=DialogResult.OK;}
+ protected override bool ProcessCmdKey(ref Message msg,Keys key){
+  if(key==Keys.Enter||key==Keys.Space)return true;
+  if(key==Keys.Escape){DialogResult=DialogResult.Cancel;return true;}
+  if(key==Keys.L||key==Keys.R){SelectBud(key==Keys.L?'L':'R');return true;}
+  return base.ProcessCmdKey(ref msg,key);
+ }
+}
+
 sealed class AirMouseGuide:Form {
- static readonly string[] names={"Center","Point right","Point down"};
- static readonly string[] corners={"top-left","top-right","bottom-right","bottom-left"};
- readonly AirMouseCalibration session;
+ readonly TargetGuide session;
  readonly Stopwatch clock=Stopwatch.StartNew();
- readonly Timer refresh=new Timer{Interval=100};
- readonly bool voice;
+ readonly Timer refresh=new Timer{Interval=40};
+
  readonly Rectangle screen;
  readonly Rectangle[] monitors;
- readonly Rectangle textArea;
- readonly Font heading,body,small;
  readonly Func<bool> available;
  string warning;
  long warningUntil;
  public string Data {get{return session.Data;}}
  public char Bud {get{return session.Bud;}}
- public string BudName {get{return session.BudName;}}
+ public string BudName {get{return AirMouseMap.BudLabel(Bud);}}
  // display is the virtual desktop spanning every monitor; monitors are the
  // physical screens inside it and primary anchors the instruction text, so
  // the words never land in a gap between displays.
- public AirMouseGuide(Rectangle display,Rectangle[] displays,Rectangle primary,bool listening,Func<bool> ready){
-  screen=display;monitors=displays;voice=listening;available=ready;
-  textArea=new Rectangle(primary.Left-screen.Left,primary.Top-screen.Top,primary.Width,primary.Height);
-  session=new AirMouseCalibration(screen,new WindowsCursorSink(),monitors);
+ public AirMouseGuide(Rectangle display,Rectangle[] displays,Rectangle primary,char chosen,Func<bool> ready){
+  screen=display;monitors=displays.OrderByDescending(m=>m==primary).ThenBy(m=>m.X).ToArray();if(chosen!='L'&&chosen!='R')throw new ArgumentException("Choose an AirPod first.");available=ready;
+  session=new TargetGuide(screen,monitors){Bud=chosen};
   Text="AirBridge • Air Mouse calibration";
   AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;
   StartPosition=FormStartPosition.Manual;Bounds=screen;
   TopMost=true;ShowInTaskbar=false;DoubleBuffered=true;
-  BackColor=Color.FromArgb(1,2,3);TransparencyKey=BackColor;Cursor=Cursors.Arrow;
-  float scale=Math.Max(.8f,Math.Min(1.8f,Math.Min(textArea.Width/900f,textArea.Height/680f)));
-  heading=new Font("Segoe UI Semibold",30*scale,GraphicsUnit.Pixel);
-  body=new Font("Segoe UI",18*scale,GraphicsUnit.Pixel);
-  small=new Font("Segoe UI Semibold",15*scale,GraphicsUnit.Pixel);
+  BackColor=Color.FromArgb(12,25,44);Cursor=Cursors.Arrow;
   KeyUp+=(s,e)=>{
    if(e.KeyCode==Keys.Escape)Close();
-   else if(session.Phase==0&&e.KeyCode==Keys.L)Pick('L');
-   else if(session.Phase==0&&e.KeyCode==Keys.R)Pick('R');
-   else if(e.KeyCode==Keys.Space)CapturePoint();
-   else if(e.KeyCode==Keys.Back||e.KeyCode==Keys.R){session.Restart();warning=null;Invalidate();}
+   else if(e.KeyCode==Keys.Space&&clock.ElapsedMilliseconds>500)CapturePoint();
+   else if(e.KeyCode==Keys.Back&&Bud!=0){
+    if(session.Count>0)session.Undo();warning=null;
+    Invalidate();
+   }
   };
-  MouseClick+=(s,e)=>{
-   if(session.Phase!=0)return;
-   if(BudBox(true).Contains(e.Location))Pick('L');
-   else if(BudBox(false).Contains(e.Location))Pick('R');
-  };
-  Shown+=(s,e)=>{Bounds=screen;Activate();refresh.Start();};
+  Shown+=(s,e)=>{Bounds=screen;Activate();clock.Restart();StartStem();refresh.Start();};
   refresh.Tick+=(s,e)=>{
    if(!available()){Close();return;}
    Invalidate();
   };
  }
- Rectangle BudBox(bool left){
-  int w=Math.Min(320,textArea.Width/3),h=110;
-  int mid=textArea.Left+textArea.Width/2,y=textArea.Top+textArea.Height/2+40;
-  return new Rectangle(left?mid-w-16:mid+16,y,w,h);
- }
- void Pick(char bud){if(session.ChooseBud(bud)){warning=null;Invalidate();}}
- protected override bool ProcessCmdKey(ref Message msg,Keys key){
-  if(session.Phase==0&&(key==Keys.Left||key==Keys.Right)){
-   Pick(key==Keys.Left?'L':'R');return true;
-  }
-  if(session.Phase==2){
-   switch(key){
-    case Keys.Left:session.Adjust(-5,0);break;
-    case Keys.Right:session.Adjust(5,0);break;
-    case Keys.Up:session.Adjust(0,5);break;
-    case Keys.Down:session.Adjust(0,-5);break;
-    default:return base.ProcessCmdKey(ref msg,key);
-   }
-   Invalidate();return true;
-  }
-  return base.ProcessCmdKey(ref msg,key);
+ bool stem;
+ long accepted=-1000;
+ void StartStem(){
+  stem=StemClicks.Start(this,()=>Visible&&Bud!=0&&DialogResult==DialogResult.None,()=>{
+   long stamp=clock.ElapsedMilliseconds;
+   BeginInvoke(new Action(()=>{if(!IsDisposed&&Visible&&Bud!=0&&clock.ElapsedMilliseconds-stamp<250)CapturePoint();}));
+  });
+  Invalidate();
  }
  protected override void Dispose(bool disposing){
-  if(disposing){refresh.Dispose();heading.Dispose();body.Dispose();small.Dispose();}
+  if(disposing){if(Bud!=0)StemClicks.Stop();refresh.Dispose();}
   base.Dispose(disposing);
  }
  public void Sample(double yaw,double pitch,double roll){
-  if(!Visible||DialogResult!=DialogResult.None)return;
-  session.Sample(clock.ElapsedMilliseconds,yaw,pitch,roll);
-  Invalidate();
+  if(Visible&&Bud!=0&&DialogResult==DialogResult.None)session.Sample(clock.ElapsedMilliseconds,yaw,pitch,roll);
  }
  public void CapturePoint(){
-  if(!available())return;
-  bool verified=session.Phase==4;
-  warning=session.Capture(clock.ElapsedMilliseconds);warningUntil=clock.ElapsedMilliseconds+2600;
-  if(verified&&warning==null)DialogResult=DialogResult.OK;
+  long now=clock.ElapsedMilliseconds;
+  if(Bud==0||!available()||now-accepted<600)return;
+  if(session.Map!=null){
+   if(session.Fresh(now))DialogResult=DialogResult.OK;
+   return;
+  }
+  warning=session.Capture(now);warningUntil=now+2600;
+  if(warning==null)accepted=now;
   Invalidate();
  }
  void Target(Graphics g,Point p,Color color,bool active){
@@ -104,79 +110,34 @@ sealed class AirMouseGuide:Form {
    }
   }
  }
- void Line(Graphics g,string text,Font font,Color color,int y){
-  TextRenderer.DrawText(g,text,font,new Rectangle(textArea.Left+4,y-font.Height,textArea.Width-8,font.Height*2),
-   color,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
- }
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-  int phase=session.Phase,step=session.Step,h=body.Height,mid=textArea.Top+textArea.Height/2;
   Color mint=Color.FromArgb(86,237,200),gold=Color.FromArgb(255,202,93),muted=Color.FromArgb(176,199,225);
-  Color panel=Color.FromArgb(12,25,44);
-  bool fresh=session.Fresh(clock.ElapsedMilliseconds);
-  // Opaque panel only on the primary monitor. Other monitors stay
-  // transparent except outlines and targets, so video there stays visible.
-  using(var brush=new SolidBrush(panel))g.FillRectangle(brush,textArea);
-  if(phase>=2&&monitors!=null)foreach(var m in monitors){
-   var box=new Rectangle(m.Left-screen.Left,m.Top-screen.Top,m.Width,m.Height);
-   if(box==textArea)continue;
-   using(var pen=new Pen(mint,2))g.DrawRectangle(pen,box);
-   Target(g,new Point(box.Left+box.Width/2,box.Top+box.Height/2),mint,false);
-  }
-  string head=phase==0?"1 / 4    WHICH AIRPOD":
-   phase==1?"2 / 4    WRIST    \u2022    "+(step+1)+" OF 3    \u2022    "+session.BudName.ToUpperInvariant():
-   phase==2?"3 / 4    AIM    \u2022    "+session.BudName.ToUpperInvariant():
-   "4 / 4    VERIFY CORNERS    \u2022    "+session.BudName.ToUpperInvariant();
-  Line(g,"AIRBRIDGE    /    AIR MOUSE     \u2022     "+head,small,mint,mid-5*h);
-  string title=phase==0?"Which AirPod are you holding?":
-   phase==1?names[step]:phase==2?"Test your aim":
-   phase==3?"Point "+corners[session.VerifyStep]:"Verified";
-  Line(g,title,heading,Color.White,mid-3*h);
-  if(phase==0){
-   foreach(bool left in new[]{true,false}){
-    var box=BudBox(left);
-    using(var brush=new SolidBrush(Color.FromArgb(24,48,80)))g.FillRectangle(brush,box);
-    using(var pen=new Pen(left?mint:gold,3))g.DrawRectangle(pen,box);
-    TextRenderer.DrawText(g,left?"LEFT AirPod":"RIGHT AirPod",heading,box,Color.White,
-     TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+  bool review=session.Map!=null;
+  long now=clock.ElapsedMilliseconds;
+  bool live=session.Fresh(now);
+  int index=session.Count/5,step=session.Count%5;
+  for(int i=0;i<monitors.Length;i++){
+   var box=monitors[i];box.Offset(-screen.Left,-screen.Top);
+   int bh=Math.Max(16,Math.Min(26,box.Width/40));
+   string command=stem?"Squeeze once or press Space":"Press Space";
+   string title=review?"Test your aim":i==index?"Aim at the gold target":"Look for the gold target on screen "+(index+1);
+   string note=!live?"Waiting for motion from the tracker":warning!=null&&now<warningUntil?warning:
+    review?command+" to save":i==index?command+" while holding steady":"Point "+(session.Count+1)+" of "+monitors.Length*5;
+   using(var font=new Font("Segoe UI Semibold",bh,GraphicsUnit.Pixel)){
+    Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+    write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);
+    write(title,box.Height/4,Color.White);
+    if(live&&!review&&i==index)write(session.HasPreview?"Mint ring shows estimated aim":string.Format("Motion {0:F1}°    •    Aim ring after point 3",session.MotionDegrees),box.Height/4+bh*2,mint);
+    if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°",session.Yaw,session.Pitch,session.Roll),box.Height/10-bh,muted);
+    write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
+    write("Backspace   Undo      •      Esc   Cancel",box.Height*3/4,muted);
    }
-   Line(g,"Click one, or press L / R. Saved for that bud only.",body,Color.White,mid+3*h);
-  }else if(phase==1){
-   for(int i=0;i<3;i++)
-    Target(g,AirMouseMap.GuideTarget(textArea,i),i==step?gold:i<step?mint:Color.FromArgb(66,90,116),i==step);
-   Line(g,step==0?"Speaker end toward the screens. Aim at center.":
-    step==1?"Turn right as far as feels comfortable.":
-    "Return to center, then angle down comfortably. Ignore the ring vertically \u2014 it learns from this pose.",body,Color.White,mid+3*h);
-  }else{
-   for(int i=0;i<5;i++){
-    bool active=phase==3&&i==session.VerifyStep+1;
-    Target(g,AirMouseMap.Target(ClientRectangle,i),active?gold:mint,active);
-   }
-   Line(g,phase==2?session.Sensitivity:
-    phase==3?"Point AT the "+corners[session.VerifyStep]+" target like a remote. Ignore the ring.":
-    "Bottom-right lands bottom-right. Space saves this "+session.BudName+" profile.",body,Color.White,mid+3*h);
-  }
-  string action=voice?"Press Space or say \u201cnext point\u201d":"Press Space";
-  if(phase!=0)Line(g,action+(phase==4?" to save.":phase==2?" to verify corners.":" to capture."),body,Color.White,mid+4*h+4);
-  string status=!fresh&&phase>0?"Waiting for motion \u2022 Check that the "+session.BudName+" is streaming":
-   warning!=null&&clock.ElapsedMilliseconds<warningUntil?warning:
-   (phase==1||phase==3)&&fresh?(session.Steady?"steady \u2014 Space when ready":"hold still\u2026 tremor is fine"):
-   session.Note!=null?session.Note:
-   "Hold it exactly how you'll click: pinch grip, fingertip on the stem, tilted is fine. Same grip every pose.";
-  Line(g,status,small,!fresh||status==warning?gold:mint,mid+5*h+9);
-  Line(g,"Backspace   Restart         \u2022         Esc   Cancel",small,muted,textArea.Bottom-h);
-  string raw=session.HasMotion?
-   "motion: "+(fresh?"live":"stale")+"   yaw "+session.LastYaw.ToString("0.0")+
-   "   pitch "+session.LastPitch.ToString("0.0")+
-   "   roll "+session.LastRoll.ToString("0.0"):"motion: none yet";
-  Line(g,raw,small,muted,textArea.Bottom-2*h);
-  if(fresh&&phase>0){
-   int x=session.CursorPoint.X-screen.Left,y=session.CursorPoint.Y-screen.Top;
-   using(var outline=new Pen(panel,8))
-   using(var ring=new Pen((phase==1||phase==3)&&!session.Steady?gold:mint,4)){
-    g.DrawEllipse(outline,x-17,y-17,34,34);g.DrawEllipse(ring,x-17,y-17,34,34);
-    g.FillEllipse(Brushes.White,x-4,y-4,8,8);
+   if(!review&&i==index){
+    for(int j=0;j<step;j++)Target(g,AirMouseMap.Target(box,j),mint,false);
+    Target(g,AirMouseMap.Target(box,step),gold,true);
    }
   }
+  if(session.HasPreview&&live)Target(g,new Point(session.Preview.X-screen.Left,session.Preview.Y-screen.Top),mint,true);
  }
 }

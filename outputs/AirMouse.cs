@@ -58,10 +58,11 @@ sealed class AirMouseMap {
  }
  static double Reach(double v){
   // Gentle center for fine aiming, increasing gain near the limits.
-  return v*(.85+.45*Math.Min(1,Math.Abs(v)));
+  return v*(.92+.32*Math.Min(1,Math.Abs(v)));
  }
  static readonly Vector2[] signs={new Vector2(-1,-1),new Vector2(1,-1),new Vector2(1,1),new Vector2(-1,1)};
  public readonly Rectangle Screen;
+ public Point? Origin;
  public static int Margin(Rectangle screen){return Math.Min(48,Math.Min(screen.Width,screen.Height)/12);}
  public static Point Target(Rectangle screen,int step){
   if(step==0)return new Point(screen.Left+screen.Width/2,screen.Top+screen.Height/2);
@@ -90,12 +91,44 @@ sealed class AirMouseMap {
  // Each adjacent pair and the center span one triangle. Extrapolate past the
  // inset targets to reach the outermost pixels, then clip to the virtual
  // desktop. Steering projects the result onto a visible monitor pixel.
+ AirMouseMap[] panels;
+ public static AirMouseMap Panels(Rectangle bounds,Rectangle[] screens,IList<Quaternion> poses,char bud){
+  if(screens.Length==0||poses.Count!=5*screens.Length||(bud!='L'&&bud!='R'))return null;
+  var maps=new AirMouseMap[screens.Length];
+  for(int i=0;i<maps.Length;i++){
+   if(!bounds.Contains(screens[i])||screens[i].Width<100||screens[i].Height<100)return null;
+   maps[i]=Fit(screens[i],poses.Skip(i*5).Take(5).ToArray());
+   if(maps[i]==null)return null;
+  }
+  return new AirMouseMap(bounds,poses){panels=maps,Bud=bud};
+ }
+ // Compare the angular distance outside each panel's calibrated triangles.
+ // Inside a panel, prefer the closest center if the measured regions overlap.
+ double Score(Quaternion pose){
+  var d=Delta(center,pose);
+  for(int i=0;i<4;i++){
+   int j=(i+1)%4;
+   float a=Area(d,corners[j]),b=Area(corners[i],d);
+   if(a<-.0000001f||b<-.0000001f)continue;
+   float t=(a+b)/Area(corners[i],corners[j]);
+   return Math.Max(0,t-1)*d.Length()+.05*d.Length()+.15*Math.Abs(Vector3.Dot(d,normal));
+  }
+  return double.MaxValue;
+ }
  public Point Map(Quaternion pose){
+  if(panels!=null){
+   var best=panels[0];double score=best.Score(pose);
+   for(int i=1;i<panels.Length;i++){
+    double next=panels[i].Score(pose);
+    if(next<score){score=next;best=panels[i];}
+   }
+   return best.Map(pose);
+  }
   if(determinant>0){
    var offset=Ray(pose)-forward;
    double x=Vector3.Dot(forward,Vector3.Cross(offset,down))/determinant;
    double y=Vector3.Dot(forward,Vector3.Cross(right,offset))/determinant;
-   return Pixel(Screen,Reach(SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
+   return Pixel(Screen,Origin??Target(Screen,0),Reach(SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
   }
   var d=Delta(center,pose);
   for(int i=0;i<4;i++){
@@ -109,7 +142,9 @@ sealed class AirMouseMap {
  }
  public Point Map(double yaw,double pitch,double roll){return Map(Pose(yaw,pitch,roll));}
  public static Point Pixel(Rectangle screen,double x,double y){
-  var c=Target(screen,0);
+  return Pixel(screen,Target(screen,0),x,y);
+ }
+ static Point Pixel(Rectangle screen,Point c,double x,double y){
   var edge=Target(screen,1);
   int px=c.X+(int)Math.Round(x*(x<0?c.X-edge.X:screen.Right-1-Margin(screen)-c.X));
   int py=c.Y+(int)Math.Round(y*(y<0?c.Y-edge.Y:screen.Bottom-1-Margin(screen)-c.Y));
@@ -119,6 +154,7 @@ sealed class AirMouseMap {
   return string.Join(",",points.SelectMany(q=>new[]{q.X,q.Y,q.Z,q.W}).Select(v=>v.ToString("R",CultureInfo.InvariantCulture)));
  }
  public static AirMouseMap Load(Rectangle screen,string data){
+  if(data.StartsWith("targets1|"))return TargetGuide.Load(screen,data);
   var fields=data.Split('|');
   if(fields.Length!=1&&fields.Length!=3&&fields.Length!=6)return null;
   var parts=fields[0].Split(',');
@@ -145,11 +181,6 @@ sealed class AirMouseMap {
  }
 }
 
-
-// One Euro filter: heavy smoothing at rest (kills hand tremor), almost
-// no lag on a fast sweep (Wii-remote feel instead of robotic steps).
-// Pure and clock-fed so tests can drive it. Deadband holds a resting
-// hand still; a deliberate move larger than the deadband always passes.
 sealed class AirMouseFilter {
  public const double MinCutoffHz=1.1;   // smoothing at rest
  public const double Beta=0.006;        // cutoff gain per px/s of speed
@@ -184,6 +215,8 @@ sealed class AirMouseFilter {
 // mapped cursor lands in that corner's quadrant, bottom-right included.
 // A consistently opposite axis is inverted and gets flipped, then the
 // round runs again. Pure logic so tests can simulate every inversion.
+
+#if AIRBRIDGE_TEST
 static class AirMouseVerify {
  // targets/mapped order: top-left, top-right, bottom-right, bottom-left.
  // Returns true only when every quadrant is right and bottom-right is
@@ -432,3 +465,5 @@ sealed class AirMouseCalibration {
   return null;
  }
 }
+
+#endif

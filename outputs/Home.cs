@@ -74,7 +74,7 @@ class Home:Form {
   tap.Enabled=!air;
   tapHint.Text=air?"Head Mouse only":"Lightly tap the shell";
   calibrateButton.Text=air?"Calibrate Air Mouse":"Calibrate screens";
-  pointerHint.Text=air?"Space freezes the pointer     •     Ctrl+Alt+H stops Air Mouse":"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse";
+  pointerHint.Text=air?"1 squeeze left  •  2 right  •  3 middle  •  Ctrl+Alt+H stops":"Space + right tilt clicks     •     Ctrl+Alt+H stops Head Mouse";
   RefreshMouse();
  }
  Label mouseStatus;
@@ -206,7 +206,7 @@ class Home:Form {
  }
  int settingsTop;
  public Home(Icon icon,Action connect,Action leave,Action yeti,Action pods,CheckBox detection,Action macros,Action<BudListen> listenMode){
- Icon=icon;Text="AirBridge "+Updates.Current;BackColor=Brand.Mist;Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
+ Icon=icon;Text="AirBridge "+Updates.Current+" | Target Aim";BackColor=Brand.Mist;Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
  setListen=listenMode;
  StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
  ClientSize=new Size(740,712);

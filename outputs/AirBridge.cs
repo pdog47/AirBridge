@@ -514,6 +514,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   foreach(var line in lines)
    if(line.StartsWith(active+"=")){
     var map=AirMouseMap.Load(SystemInformation.VirtualScreen,line.Substring(2));
+    if(map!=null)map.Origin=AirMouseMap.Target(Screen.PrimaryScreen.Bounds,0);
     return map!=null&&map.Bud==active[0]?map:null;
    }
   return null;
@@ -534,11 +535,19 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
   string layout=macros.LayoutKey;
   var desktop=SystemInformation.VirtualScreen;
   var monitors=Array.ConvertAll(Screen.AllScreens,display=>display.Bounds);
-  Point previous=Cursor.Position;
+  char selected;
+  calibrating=true;SyncHeadMouseUi();
+  try{
+   using(var picker=new BudPicker()){
+    if(picker.ShowDialog(home.Visible?home:(Form)null)!=DialogResult.OK)return;
+    selected=picker.Choice;
+   }
+  }finally{calibrating=false;SyncHeadMouseUi();}
+  if(!macros.LiveAirPods||layout!=macros.LayoutKey)return;
   Func<bool> ready=()=>macros!=null&&macros.LiveAirPods&&layout==macros.LayoutKey;
   AudioGuard.Start();
   try{
-  using(var guide=new AirMouseGuide(desktop,monitors,Screen.PrimaryScreen.Bounds,home.Listening,ready)){
+  using(var guide=new AirMouseGuide(desktop,monitors,Screen.PrimaryScreen.Bounds,selected,ready)){
    calibrating=true;airGuide=guide;SyncHeadMouseUi();
    macros.SetGuideSample(guide.Sample);
    try{
@@ -553,7 +562,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
    }finally{
     airGuide=null;calibrating=false;
     if(macros!=null)macros.SetGuideSample(null);
-    Cursor.Position=previous;SyncHeadMouseUi();
+    SyncHeadMouseUi();
    }
   }
   }finally{AudioGuard.Stop();}
@@ -777,7 +786,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.7")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.8")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

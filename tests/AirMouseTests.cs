@@ -38,6 +38,50 @@ static class AirMouseTests {
   int bad=0,checks=0;
   Action<bool,string> check=(ok,name)=>{checks++;if(!ok)UiFit.Miss(ref bad,"Air Mouse "+name);};
   var screen=new Rectangle(-1920,-120,1920,1080);
+  {
+   var boxes=new[]{new Rectangle(0,0,1920,1080),new Rectangle(-1440,-1600,1440,2560)};
+   var bounds=Rectangle.Union(boxes[0],boxes[1]);
+   var guide2=new TargetGuide(bounds,boxes){Bud='R'};
+   long tick=0;
+   double[] ys={0,12,-12,-12,12,32,40,24,24,40};
+   double[] ps={0,8,8,-8,-8,14,29,29,-1,-1};
+   Action<int> feed=i=>{
+    for(int k=0;k<18;k++,tick+=20)guide2.Sample(tick,ys[i],ps[i],0);
+    guide2.Sample(tick,ys[i]+6,ps[i],0);
+   };
+   check(guide2.Capture(tick)!=null,"no motion cannot capture");
+   feed(0);check(guide2.Capture(tick+300)!=null,"stale trigger");
+   tick+=600;
+   feed(0);check(guide2.Capture(tick)==null,"capture center");
+   feed(0);check(guide2.Capture(tick)!=null,"duplicate aim");
+   guide2.Undo();check(guide2.Count==0,"undo center");
+   for(int i=0;i<10;i++){
+    feed(i);check(guide2.Capture(tick)==null,"squeeze target "+i);
+    if(i==2){
+     check(guide2.HasPreview,"first three points enable ring");
+     guide2.Sample(tick,0,0,0);
+     check(guide2.Preview==new Point(960,540),"neutral on main monitor");
+     guide2.Sample(tick+20,0,4,0);
+     int above=guide2.Preview.Y;
+     guide2.Sample(tick+40,0,-4,0);
+     check(above<500&&guide2.Preview.Y>580,"vertical motion before lower targets");
+     tick+=100;
+    }
+   }
+   var saved=AirMouseMap.Load(bounds,guide2.Data);
+   check(saved!=null&&saved.Bud=='R',"reload measured targets");
+   if(saved!=null){
+    for(int i=0;i<10;i++){
+     var actual=saved.Map(ys[i],ps[i],0);
+     var want=AirMouseMap.Target(boxes[i/5],i%5);
+     check(Math.Abs(actual.X-want.X)<=1&&Math.Abs(actual.Y-want.Y)<=1,"replay measured target "+i);
+    }
+    var between=saved.Map(-6,0,0);
+    check(between.X>1250&&between.X<1600&&Math.Abs(between.Y-540)<20,"interpolate right");
+   }
+   guide2.Undo();check(guide2.Count==9&&guide2.Map==null,"undo review");
+   check(AirMouseMap.Load(bounds,"targets1|R|0,0,1920,1080|bad")==null,"reject malformed target profile");
+  }
   var sink=new Sink();
   var guide=new AirMouseCalibration(screen,sink);
   check(guide.Phase==0&&guide.Capture(0)!=null,"bud choice first");

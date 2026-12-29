@@ -366,7 +366,7 @@ partial class Macros:Form {
   if(Handheld)headMouse.SetAirMouse(air);
   headMouse.Reset();ApplyHeadMouseScale();headMouseWpods=HeadMouseWpods;headMouseOn=true;}
  // Stem squeezes click only while Air Mouse steers; every stop path unhooks.
- if(Handheld){StemClicks.Start();AudioGuard.Start();airGuardArmed=true;airBudName=air.BudName;}
+ if(Handheld){StemClicks.Start(this,()=>headMouseOn&&Handheld&&HasFreshMotion&&!HeadMouseCalibrating);AudioGuard.Start();airGuardArmed=true;airBudName=air.BudName;}
  // Poll faster than the 20 ms tracker period while steering.
  timer.Interval=10;
  NotifyHeadMouse(true,Handheld?"Air Mouse on with the "+airBudName+". Squeeze the stem to click, twice for right click. Hold Space to freeze. Ctrl+Alt+H stops steering.":"Head Mouse on. Move your head to steer. Hold Space and tilt your head right to click. Ctrl+Alt+H stops Head Mouse.");
