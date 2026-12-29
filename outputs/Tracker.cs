@@ -11,11 +11,13 @@ partial class Macros {
  bool testing,detected; CheckBox wpods,camera;
  public bool AirPodsConnected;
  int loadedGaze=100; NumericUpDown gazeScale;
+ internal static string EarPreference {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AirBridge","air-mouse-ear.enabled");}}
+ internal static bool ManageEars {get{return File.Exists(EarPreference);}}
  string selectedTracker;
  string TrackerPath {get{return selectedTracker??Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
- const string StemHash="6563D417D3B549F12B0A2CE71304B26F5DC780F7FD6EC51F6D7C4CE1E80263EB";
+ const string StemHash="8E5115019BD98E0A3D4D57E652830EF43BEF838EBE14317961AEDFA5375D6AB3";
  static bool VerifiedTracker(string path){
-  if(!File.Exists(path)||new FileInfo(path).Length!=96456931)return false;
+  if(!File.Exists(path)||new FileInfo(path).Length!=96465123)return false;
   using(var sha=System.Security.Cryptography.SHA256.Create())
   using(var file=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","")==StemHash;
  }
@@ -30,15 +32,15 @@ partial class Macros {
    if(VerifiedTracker(dest))return dest;
    temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
    System.Net.ServicePointManager.SecurityProtocol|=System.Net.SecurityProtocolType.Tls12;
-   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.15/aap-headtracker.exe");
+   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.16/aap-headtracker.exe");
    request.UserAgent="AirBridge";request.Timeout=15000;request.ReadWriteTimeout=20000;
    using(var response=request.GetResponse()){
-    if(response.ResponseUri.Scheme!="https"||response.ContentLength>96456931)return null;
+    if(response.ResponseUri.Scheme!="https"||response.ContentLength>96465123)return null;
     using(var input=response.GetResponseStream())
     using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
      byte[] buffer=new byte[65536];int n;
      while((n=input.Read(buffer,0,buffer.Length))>0){
-      if(file.Length+n>96456931)return null;
+      if(file.Length+n>96465123)return null;
       file.Write(buffer,0,n);
      }
     }
@@ -91,7 +93,7 @@ partial class Macros {
  wpods.Enabled=check.Enabled=start.Enabled=demo.Enabled=false;
  try{
  bool direct=false;
- if(!simulation&&run&&wpods.Checked&&Handheld){
+ if(!simulation&&run&&wpods.Checked&&(Handheld||ManageEars)){
   info.Text="Checking direct stem tracker (92 MB on first use)…";
   string original=Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");
   selectedTracker=await Task.Run(()=>PrepareTracker(original));
@@ -123,12 +125,13 @@ partial class Macros {
  if(direct){
   var sender=bridge;
   StemClicks.RequestReports=on=>{
-   try{if(bridge==sender)sender.StandardInput.WriteLine(on?"stem-on":"stem-off");}
+   try{if(bridge==sender)sender.StandardInput.WriteLine(on?(ManageEars?"stem-ear":"stem-on"):"stem-off");}
    catch(IOException){}catch(InvalidOperationException){}
   };
   sender.ErrorDataReceived+=(s,e)=>{
    string line=e.Data;
    if(line==null||!line.StartsWith("stem:"))return;
+   if(line.StartsWith("stem:ear:")){StemClicks.LogEar(line);return;}
    var age=Stopwatch.StartNew();
    try{BeginInvoke(new Action(()=>{if(bridge==sender&&age.ElapsedMilliseconds<300)StemClicks.Report(line);}));}
    catch(InvalidOperationException){}

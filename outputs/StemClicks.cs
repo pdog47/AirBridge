@@ -159,6 +159,7 @@ static class StemClicks {
  }
  // Diagnostic trail beside the exe so a squeeze that does nothing can be
  // told apart from one Windows never delivered. Never throws into the hook.
+ internal static void LogEar(string line){Log(line);}
  static void Log(string line){
   try{
    File.AppendAllText(Path.Combine(Application.StartupPath,"AirBridge.stem.txt"),

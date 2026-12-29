@@ -285,6 +285,13 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  }
  void SensorTick(){
  macros.routed=routed;
+ bool suspend=airGuide!=null||(macros.Handheld&&macros.HeadMouseOn);
+ automatic.Enabled=!suspend;
+ if(suspend){
+  wear.Reset();macros.Wear(-1);lastWear=battery.Count;
+  sensor.Text="Wear actions paused for Air Mouse";
+  return;
+ }
  if(battery.Count<0){lastWear=-1;macros.Wear(-1);}
  else if((DateTime.UtcNow-changed).TotalMilliseconds>=1200){
  if(!Routing.Blocked(stayOff)&&macros.reconnect.Checked&&battery.Count==2&&lastWear!=2&&lastOut==null&&DateTime.UtcNow>=nextAttempt){nextAttempt=DateTime.UtcNow.AddSeconds(45);Connect();}
@@ -793,7 +800,7 @@ class Bridge:Form { Home home; Macros macros;bool warned;int lastWear=-1;DateTim
  bad+=bridge.home.CheckLayout();
  bad+=bridge.macros.CheckLayout();
  if(bridge.leave.Text!="Disconnect from this PC")UiFit.Miss(ref bad,"button text");
- if(Updates.Current!="0.17.15")UiFit.Miss(ref bad,"version");
+ if(Updates.Current!="0.17.16")UiFit.Miss(ref bad,"version");
  bad+=UpdateInstaller.SelfCheck();
  bad+=DirectionalNodsTests.Run();
  bad+=HeadMouseMotionTests.Run();

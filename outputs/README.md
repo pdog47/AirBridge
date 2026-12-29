@@ -1,14 +1,20 @@
-# AirBridge 0.17.15 for Windows 11 x64
+# AirBridge 0.17.16 for Windows 11 x64
 
 ## Settings
 
 Home and the tray open at 97% opacity. Use Settings to adjust opacity for the session or open Windows audio settings. High contrast remains fully opaque.
 
+## Automatic ear detection during Air Mouse
+
+Settings → Disable ear detection during Air Mouse enables an experimental WPods device command. The tracker requests off during calibration and steering, then on at stop or shutdown. If the device reported that detection was already off, it leaves that setting alone. If the starting state is unknown, it requests on at the end. Changes to the preference apply next session. The tracker retries a failed restore write on the next connection to the same device. A successful write does not prove that the AirPods applied it. Check AirBridge.stem.txt for ear requests and device reports. Firmware may still suppress out-of-ear squeezes.
+
+AirBridge pauses its local wear-triggered playback and macros during calibration and steering regardless of the device option. Your prior Windows preference is retained.
+
 ## Air Mouse
 
 Aim the same end of the bud at each gold target with your wrist. Keep a fixed grip. For the first three points, follow the targets even if the preview ring is off. The fitted pointer tracks a direction and ignores twist around that direction. Press D for timed capture or Space for manual capture if no squeeze arrives. After calibration, Dwell click can select without a stem press. AirBridge.stem.txt records stem requests, reported wear states, stem-control replies and press codes when available. The last reported wear state may be stale.
 
-Select Air Mouse before starting WPods tracking. The first start can download a 92 MiB tracker from the 0.17.15 release. AirBridge verifies its SHA-256 and caches it under LocalAppData. If unavailable, the existing tracker and media controls remain the fallback. Direct press reports are requested only during calibration and steering. Look for Direct beside Presses when a report arrives. Out-of-ear reporting depends on the device. Space or timed hold still works for calibration.
+Select Air Mouse before starting WPods tracking. The first start can download a 92 MiB tracker from the 0.17.16 release. AirBridge verifies its SHA-256 and caches it under LocalAppData. If unavailable, the existing tracker and media controls remain the fallback. Direct press reports are requested only during calibration and steering. Look for Direct beside Presses when a report arrives. Out-of-ear reporting depends on the device. Space or timed hold still works for calibration.
 
 The direct report implementation uses protocol information from [MousePods by Matteo Gaudioso](https://github.com/starman-tech/Mousepods/blob/main/airpods_mouse_controller.py), adapted for C# and WPods. See MousePods/LICENSE and MousePods/NOTICE.
 

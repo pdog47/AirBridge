@@ -16,6 +16,7 @@ internal interface IAapTransport : IDisposable {
 internal sealed class WPodsTransport : IAapTransport {
     const string Name = "WPods.Aap";
     readonly NamedPipeClientStream pipe;
+    public ulong DeviceId {get;private set;}
     readonly byte[] message = new byte[1707];
     public DeviceInterfaceCandidate Candidate => new("WPods", Guid.Empty, Name);
     public string IoMode => "message";
@@ -40,7 +41,7 @@ internal sealed class WPodsTransport : IAapTransport {
     }
     public static Task<WPodsTransport> Open(CancellationToken ct) => Connect(Name,Address(),ct);
     static async Task<WPodsTransport> Connect(string name,ulong address,CancellationToken ct) {
-        var link = new WPodsTransport(name);
+        var link = new WPodsTransport(name){DeviceId=address};
         try {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(9000);
@@ -94,6 +95,36 @@ internal sealed class WPodsTransport : IAapTransport {
         if(await server.ReadAsync(b,ct)!=10||Convert.ToHexString(b,0,10)!="41506655443322110000")throw new Exception("Hello");
         await server.WriteAsync(new byte[]{2,0,0,0,0},ct);
         using var client=await open;
+        string testDir=Path.Combine(Path.GetTempPath(),name);
+        async Task Expect(byte id,byte value){
+            if(await server.ReadAsync(b,ct)!=11||b[6]!=id||b[7]!=value)throw new Exception("Unexpected control");
+        }
+        using(var end=new CancellationTokenSource()){
+            var ear=new EarSession();
+            StemReports.Mode=2;
+            var loop=ear.Run(client,end.Token,testDir);
+            await Expect(10,2);await Expect(57,15);
+            StemReports.Mode=0;
+            await Expect(57,0);await Expect(10,1);
+            ear.Observe(EarSession.Detection(false));
+            StemReports.Mode=2;
+            await Expect(57,15);
+            StemReports.Mode=0;await Expect(57,0);
+            ear.Observe(EarSession.Detection(true));
+            StemReports.Mode=2;
+            await Expect(10,2);await Expect(57,15);
+            end.Cancel();await loop;
+            await Expect(10,1);await Expect(57,0);
+            StemReports.Mode=0;
+        }
+        // Simulate an earlier connection breaking after the off request.
+        File.WriteAllText(Path.Combine(testDir,client.DeviceId.ToString("X12")+".pending"),"restore");
+        using(var end=new CancellationTokenSource()){
+            var loop=new EarSession().Run(client,end.Token,testDir);
+            await Expect(10,1);end.Cancel();await loop;
+        }
+        Directory.Delete(testDir);
+        Console.WriteLine("PASS ear setting, normal stop, prior off, shutdown and pending restoration");
         foreach(bool on in new[]{true,false}){
             await client.WritePacketAsync(StemReports.Subscribe(on),ct);
             if(await server.ReadAsync(b,ct)!=11||b[6]!=0x39||b[7]!=(on?15:0))throw new Exception("Stem control");

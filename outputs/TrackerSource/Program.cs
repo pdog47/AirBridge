@@ -297,7 +297,9 @@ internal static class Program
 
         var sentStart = false;
         var headPackets = 0;
-        bool reporting=false;
+        using var controlStop=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        Task controls=Task.CompletedTask;
+        var ear=new EarSession();
         string? wear=null;
         var sentSamples = 0;
         var lastDisplay = Stopwatch.StartNew();
@@ -362,29 +364,21 @@ internal static class Program
                 ? $"Bridging for {options.Seconds:N0}s. Press Ctrl+C to stop early."
                 : "Bridging until Ctrl+C.");
 
+            if(device is WPodsTransport pods)controls=ear.Run(pods,controlStop.Token);
             while (!lifetime.Token.IsCancellationRequested)
             {
                 var count = await ReadOrStop(device, buffer, lifetime.Token);
-                if (count <= 0)
+                if(count<=0)break;
+                var chunk=buffer.AsSpan(0,count).ToArray();
+                await dump.WriteAsync(chunk,lifetime.Token);
+                foreach(var packet in framer.Push(chunk))
                 {
-                    break;
-                }
-
-                var chunk = buffer.AsSpan(0, count).ToArray();
-                await dump.WriteAsync(chunk, lifetime.Token);
-
-                foreach (var packet in framer.Push(chunk))
-                {
+                    ear.Observe(packet);
+                    bool reporting=ear.Reporting;
                     var detail=StemReports.Status(packet);
                     if(detail?.StartsWith("stem:wear:")==true)wear=detail;
                     if(reporting && detail!=null)Console.Error.WriteLine(detail);
-                    if(device is WPodsTransport && reporting!=StemReports.Requested){
-                        bool desired=StemReports.Requested;
-                        await device.WritePacketAsync(StemReports.Subscribe(desired),lifetime.Token);
-                        reporting=desired;
-                        Console.Error.WriteLine(reporting?"stem:on":"stem:off");
-                        if(reporting && wear!=null)Console.Error.WriteLine("stem:last-"+wear[5..]);
-                    }
+                    if(reporting&&wear!=null){Console.Error.WriteLine("stem:last-"+wear[5..]);wear=null;}
                     int press=StemReports.Decode(packet);
                     if(reporting && press>0 && StemReports.Requested)Console.Error.WriteLine("stem:"+press);
                     if (!HeadTrackingDecoder.IsHeadTrackingPacket(packet))continue;
@@ -415,7 +409,8 @@ internal static class Program
         }
         finally
         {
-            if(reporting)try{await device.WritePacketAsync(StemReports.Subscribe(false),CancellationToken.None);}catch(IOException){}
+            controlStop.Cancel();
+            await controls;
             if (sentStart && options.SendStop)
             {
                 await TrySendStop(device, options);
@@ -2584,7 +2579,8 @@ internal sealed class RawDump : IAsyncDisposable
 
 // Protocol reference: MousePods by Matteo Gaudioso, Apache-2.0.
 internal static class StemReports {
-    public static volatile bool Requested;
+    public static volatile int Mode;
+    public static bool Requested=>Mode!=0;
     public static byte[] Subscribe(bool on) => [4,0,4,0,9,0,0x39,(byte)(on?15:0),0,0,0];
     // Restrict diagnostics to ear status and stem-specific notifications.
     public static string? Status(byte[] packet) => packet switch {
@@ -2628,8 +2624,8 @@ internal sealed class ConsoleLifetime : IDisposable
         // AirBridge modification: stop via the same cleanup path on parent exit or a stop line.
         if (Console.IsInputRedirected && Environment.GetEnvironmentVariable("AIRBRIDGE_PARENT") == "1")
             _ = Task.Run(() => { try {
-                while(Console.ReadLine() is string command && command is "stem-on" or "stem-off")
-                    StemReports.Requested=command=="stem-on";
+                while(Console.ReadLine() is string command && command is "stem-on" or "stem-off" or "stem-ear")
+                    StemReports.Mode=command=="stem-ear"?2:command=="stem-on"?1:0;
                 source.Cancel();
             } catch (ObjectDisposedException) {} });
 

@@ -216,6 +216,16 @@ class Home:Form {
  Btn(this,"\u00d7",676,19,38,Hide).AccessibleName="Close to tray";
  var audioSettings=preferences.Items.Add("Sound settings",null,(s,e)=>Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound"));
  preferences.Opening+=(s,e)=>audioSettings.Text=offer?"Bluetooth settings":"Sound settings";
+ var manage=new ToolStripMenuItem("Disable ear detection during Air Mouse"){Checked=Macros.ManageEars};
+ manage.Click+=(s,e)=>{
+  try{
+   var path=Macros.EarPreference;
+   if(Macros.ManageEars)System.IO.File.Delete(path);
+   else{System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));System.IO.File.WriteAllText(path,"enabled");}
+   manage.Checked=Macros.ManageEars;
+  }catch(Exception){MessageBox.Show(this,"Could not save the ear detection preference.");}
+ };
+ preferences.Items.Add(manage);
  preferences.Items.Add(new ToolStripSeparator());
  var tint=new ToolStripLabel("Opacity "+WindowTint.DefaultPercent+"%");
  preferences.Items.Add(tint);
@@ -243,7 +253,8 @@ class Home:Form {
  usb=Btn(q,"Yeti Orb",18,83,145,yeti);air=Btn(q,"AirPods",172,83,145,pods);
  Write(q,"Yeti is preferred on each connection.",18,130,305,26,13,false);
  var r=Card(26,415,337,123);auto=new SlideSwitch{Bounds=new Rectangle(20,12,299,32),Text="Automatic ear detection",Checked=detection.Checked};
- auto.CheckedChanged+=(s,e)=>detection.Checked=auto.Checked;detection.CheckedChanged+=(s,e)=>auto.Checked=detection.Checked;
+ detection.EnabledChanged+=(s,e)=>{auto.Enabled=detection.Enabled;auto.Checked=detection.Enabled&&detection.Checked;};
+ auto.CheckedChanged+=(s,e)=>{if(detection.Enabled)detection.Checked=auto.Checked;};detection.CheckedChanged+=(s,e)=>auto.Checked=detection.Checked;
  r.Controls.Add(auto);ear=Write(r,"",18,47,300,26,14,true);
  Write(r,"Remove one to pause. Return it within 45 seconds to resume supported players.",18,74,300,47,13,false);
  var t=Card(377,415,337,123);Write(t,"Stem controls",18,8,295,28,17,true);
@@ -305,7 +316,7 @@ class Home:Form {
  n+=UiFit.Check(headMode);n+=UiFit.Check(airMode);
  n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
  n+=UiFit.Check(tap);n+=UiFit.Check(dwell);
- if(settings.Text!="Settings"||preferences.Items.Count!=4)UiFit.Miss(ref n,"Settings menu");
+ if(settings.Text!="Settings"||preferences.Items.Count!=5)UiFit.Miss(ref n,"Settings menu");
  n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);
  history.Text=Copy.Failed+" (0x80070057)";n+=UiFit.Check(history);
