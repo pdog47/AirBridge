@@ -13,6 +13,10 @@ Use Windows PowerShell or PowerShell 7 with the .NET 9 SDK and Windows .NET Fram
 
 The tracker is a separate console process. Its modified GPL-3.0-only source, license and upstream notes are in [TrackerSource](outputs/TrackerSource). The app and tracker use local UDP on port 4242. No driver installation is part of this build.
 
+## Release 0.17.11
+
+Air Mouse adds optional two-second steady capture (A) alongside the existing D shortcut. See [instructions and MousePods attribution](outputs/README.md).
+
 ## Release 0.17.10
 
 Corrected vertical movement in the initial calibration preview. V reverses it for other grips. The guide shows the number of play/pause presses received and listens for Windows app commands. When available, the silent media session uses the AirPods stereo output. If the stem sends no command, press D to capture targets by holding still.

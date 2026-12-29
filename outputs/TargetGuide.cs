@@ -23,12 +23,19 @@ sealed class TargetGuide {
  public int HoldPercent {get;private set;}
  long stillSince=-1;
  Quaternion anchor;
- public void ToggleHold(){AutoHold=!AutoHold;ResetHold();}
- public void ResetHold(){stillSince=-1;HoldPercent=0;}
+ readonly MousePodsHold precise=new MousePodsHold();
+ public bool Precision {get;private set;}
+ public void ToggleHold(bool precision=false){
+  AutoHold=!AutoHold||Precision!=precision;
+  Precision=AutoHold&&precision;
+  ResetHold();
+ }
+ public void ResetHold(){precise.Reset();stillSince=-1;HoldPercent=0;}
  void TrackHold(long now,Quaternion q){
   if(!AutoHold||Map!=null)return;
   // Stay disarmed near the last pose. Each new target needs separate movement.
   if(Count>0&&AirMouseMap.Delta(poses.Last(),q).Length()<.025f){ResetHold();return;}
+  if(Precision){HoldPercent=precise.Feed(now,q)?100:precise.Percent;return;}
   if(stillSince<0||AirMouseMap.Delta(anchor,q).Length()>.018f){
    anchor=q;stillSince=now;
   }
@@ -76,7 +83,7 @@ sealed class TargetGuide {
  public TargetGuide(Rectangle bounds,Rectangle[] screens){desktop=bounds;Screens=screens;}
  public bool Fresh(long now){return now>=last&&now-last<=200;}
  public void Sample(long now,double y,double p,double r){
-  if(!(Math.Abs(y)<=360&&Math.Abs(p)<=360&&Math.Abs(r)<=360))return;
+  if(!(Math.Abs(y)<=360&&Math.Abs(p)<=360&&Math.Abs(r)<=360)){ResetHold();return;}
   if(!Fresh(now)){samples.Clear();RecenterPreview();ResetHold();}
   last=now;Yaw=y;Pitch=p;Roll=r;
   var q=AirMouseMap.Pose(y,p,r);

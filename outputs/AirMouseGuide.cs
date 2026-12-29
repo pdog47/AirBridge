@@ -63,7 +63,7 @@ sealed class AirMouseGuide:Form {
    else if(e.KeyCode==Keys.Space&&clock.ElapsedMilliseconds>500)CapturePoint();
    else if(e.KeyCode==Keys.C&&!session.Learned){session.RecenterPreview();Invalidate();}
    else if(e.KeyCode==Keys.V&&!session.Learned){session.FlipEarlyY=!session.FlipEarlyY;session.RecenterPreview();Invalidate();}
-   else if(e.KeyCode==Keys.D&&session.Map==null){session.ToggleHold();warning=null;Invalidate();}
+   else if((e.KeyCode==Keys.D||e.KeyCode==Keys.A)&&session.Map==null){session.ToggleHold(e.KeyCode==Keys.A);warning=null;Invalidate();}
    else if(e.KeyCode==Keys.Back&&Bud!=0){
     if(session.Count>0)session.Undo();warning=null;
     Invalidate();
@@ -145,7 +145,7 @@ sealed class AirMouseGuide:Form {
    string command=stem?"Squeeze once or press Space":"Press Space";
    string title=review?"Test your aim":i==index?"Aim at the gold target":"Look for the gold target on screen "+(index+1);
    string note=!live?"Waiting for motion from the tracker":warning!=null&&now<warningUntil?warning:
-    review?command+" to save":i==index?(session.AutoHold?"Hold still   "+session.HoldPercent+"%   •   D turns off auto capture":command+"   •   D for hold capture"):"Point "+(session.Count+1)+" of "+monitors.Length*5;
+    review?command+" to save":i==index?(session.AutoHold?"Hold still   "+session.HoldPercent+"%   •   "+(session.Precision?"A":"D")+" turns off auto capture":command+"   •   D 1.4s / A 2s hold"):"Point "+(session.Count+1)+" of "+monitors.Length*5;
    using(var font=new Font("Segoe UI Semibold",bh,GraphicsUnit.Pixel)){
     Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);

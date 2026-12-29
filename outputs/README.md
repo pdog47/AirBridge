@@ -1,6 +1,10 @@
-# AirBridge 0.17.10 for Windows 11 x64
+# AirBridge 0.17.11 for Windows 11 x64
 
 ## Air Mouse
+
+Press **A** during calibration for a stricter two-second hold, or **D** for the usual 1.4 seconds. Press the same key again for manual capture. Move between targets and confirm the final review yourself.
+
+The two-second option adapts [MousePods calibration.py](https://github.com/starman-tech/Mousepods/blob/main/calibration.py) by Matteo Gaudioso to a quaternion window across all axes. [License](MousePods/LICENSE) and [notice](MousePods/NOTICE) are embedded in AirBridge.exe.
 
 Use an AirPod in your hand as a Wii Remote-style pointer across every screen. This requires live motion from the bundled WPods tracker. Whether motion continues out of the ear can vary. Try turning the AirPod while watching the ring to check which bud is sending motion.
 

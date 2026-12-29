@@ -49,6 +49,12 @@ static class AirMouseTests {
    Action<double,double,int> wait=(y,p,n)=>{
     for(int j=0;j<n;j++,tick+=20)dwell.Sample(tick,y+.16*Math.Sin(j),p,0);
    };
+   dwell.ToggleHold(true);
+   wait(0,0,85);check(dwell.HoldPercent==84,"precision timing");
+   wait(0,3,1);check(dwell.HoldPercent==0,"precision movement");
+   tick+=500;wait(0,3,1);check(dwell.HoldPercent==0,"precision gap");
+   wait(0,3,100);check(dwell.HoldPercent==100,"precision ready");
+   dwell.ToggleHold(true);check(!dwell.AutoHold&&dwell.HoldPercent==0,"precision off");
    wait(0,0,80);check(dwell.HoldPercent==0,"hold opt-in");
    dwell.ToggleHold();wait(0,0,50);tick+=500;wait(0,0,30);
    check(dwell.HoldPercent<50,"gap cancels pending hold");
