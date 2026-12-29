@@ -18,7 +18,21 @@ sealed class TargetGuide {
  public bool Learned {get{return Map!=null||partialMap!=null;}}
  public bool HasPreview {get{return Learned||previous.HasValue;}}
  public double Yaw,Pitch,Roll;
- public bool FlipEarlyY=true;
+ public bool FlipEarlyY=true,FlipEarlyX=true;
+ public void FlipHorizontal(){
+  ResetHold();
+  if(Map==null){if(!Learned){FlipEarlyX=!FlipEarlyX;RecenterPreview();}return;}
+  // Swap left and right corner assignments within each panel, including saved data.
+  var swapped=poses.ToArray();
+  for(int i=0;i<Count;i+=5){
+   swapped[i+1]=poses[i+2];swapped[i+2]=poses[i+1];
+   swapped[i+3]=poses[i+4];swapped[i+4]=poses[i+3];
+  }
+  var fit=AirMouseMap.Panels(desktop,Screens,swapped,Bud);
+  if(fit==null)return;
+  poses.Clear();poses.AddRange(swapped);Map=fit;
+  Preview=Map.Map(Yaw,Pitch,Roll);
+ }
  public bool AutoHold {get;private set;}
  public int HoldPercent {get;private set;}
  long stillSince=-1;
@@ -59,7 +73,7 @@ sealed class TargetGuide {
    // Include roll so a tilted grip gets feedback even on a single-axis turn.
    // Limit the accumulated position, so reversing from an edge responds immediately.
    var d=AirMouseMap.Delta(previous.Value,q);
-   previewX=Math.Max(-1,Math.Min(1,previewX+6*(d.Y+.5*d.X)));
+   previewX=Math.Max(-1,Math.Min(1,previewX+(FlipEarlyX?-6:6)*(d.Y+.5*d.X)));
    previewY=Math.Max(-1,Math.Min(1,previewY+(FlipEarlyY?-8:8)*(d.Z-.5*d.X)));
   }
   previous=q;

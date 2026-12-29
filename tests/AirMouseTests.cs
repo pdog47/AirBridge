@@ -82,7 +82,8 @@ static class AirMouseTests {
    motion.Sample(300,0,0,0);
    check(motion.Preview==c,"resume resets approximate preview");
    motion.Sample(320,-6,5,0);
-   check(motion.Preview.X>c.X+20&&motion.Preview.Y>c.Y+20,"corrected pitch and unchanged yaw before capture");
+   check(motion.Preview.X<c.X-20&&motion.Preview.Y>c.Y+20,"corrected early yaw and pitch");
+   motion.FlipHorizontal();
    motion.FlipEarlyY=false;
    motion.RecenterPreview();
    motion.Sample(325,0,0,0);motion.Sample(335,-6,5,0);
@@ -145,6 +146,12 @@ static class AirMouseTests {
      tick+=100;
     }
    }
+   string beforeFlip=guide2.Data;
+   guide2.FlipHorizontal();
+   var mirror=AirMouseMap.Load(bounds,guide2.Data);
+   check(mirror!=null&&mirror.Map(12,8,0).X>1600&&mirror.Map(40,29,0).X>-500,"review mirror persists on both screens");
+   guide2.FlipHorizontal();
+   check(beforeFlip==guide2.Data,"double mirror restores poses");
    var saved=AirMouseMap.Load(bounds,guide2.Data);
    check(saved!=null&&saved.Bud=='R',"reload measured targets");
    if(saved!=null){

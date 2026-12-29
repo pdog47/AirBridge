@@ -155,7 +155,8 @@ sealed class StemSession:IDisposable {
  readonly Control owner;
  MediaPlayer player;
  MemoryStream silence;
- string silencePath;
+ Windows.Storage.Streams.IRandomAccessStream stream;
+ MediaSource source;
  SystemMediaTransportControls controls;
  bool disposed;
  public StemSession(Control ui){
@@ -181,9 +182,9 @@ sealed class StemSession:IDisposable {
     writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));writer.Write(32000);writer.Write(new byte[32000]);
    }
    silence.Position=0;
-   silencePath=Path.Combine(Path.GetTempPath(),"AirBridge-stem-"+Guid.NewGuid().ToString("N")+".wav");
-   File.WriteAllBytes(silencePath,silence.ToArray());
-   player.Source=MediaSource.CreateFromUri(new Uri(silencePath));
+   stream=new Windows.Storage.Streams.InMemoryRandomAccessStream();
+
+   player.MediaOpened+=(s,e)=>Log("silent stream opened");
    player.Volume=0;player.IsLoopingEnabled=true;
    player.MediaFailed+=OnFailed;
    PlayOnHeadphones();
@@ -213,9 +214,19 @@ sealed class StemSession:IDisposable {
    }
    if(match!=null){player.AudioDevice=match;Log("silent playback routed to AirPods");}
    else Log("no unique AirPods output; using default");
-  }catch(Exception e){Log("media routing unavailable: "+e.GetType().Name);}
+  }catch(Exception e){Log("media routing unavailable: "+e.HResult.ToString("X8")+" "+e.Message);}
   if(disposed)return;
-  try{player.Play();controls.PlaybackStatus=MediaPlaybackStatus.Playing;}
+  try{
+   using(var writer=new Windows.Storage.Streams.DataWriter(stream)){
+    writer.WriteBytes(silence.ToArray());
+    var save=writer.StoreAsync();
+    while(save.Status==Windows.Foundation.AsyncStatus.Started)await System.Threading.Tasks.Task.Delay(10);
+    save.GetResults();writer.DetachStream();
+   }
+   if(disposed)return;
+   stream.Seek(0);
+   source=MediaSource.CreateFromStream(stream,"audio/wav");
+   player.Source=source;player.Play();controls.PlaybackStatus=MediaPlaybackStatus.Playing;}
   catch(Exception e){Log("playback unavailable: "+e.GetType().Name);}
  }
  void OnButton(SystemMediaTransportControls sender,SystemMediaTransportControlsButtonPressedEventArgs args){
@@ -243,8 +254,10 @@ sealed class StemSession:IDisposable {
    controls.IsEnabled=false;
   }}catch(Exception e){Log(e.Message);}
   try{if(player!=null){player.MediaFailed-=OnFailed;player.Dispose();}}catch(Exception e){Log(e.Message);}
+  if(source!=null)source.Dispose();
+  if(stream!=null)stream.Dispose();
   if(silence!=null)silence.Dispose();
-  try{if(silencePath!=null)File.Delete(silencePath);}catch(IOException){}
+
  }
 }
 }
