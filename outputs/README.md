@@ -1,4 +1,4 @@
-# AirBridge 0.17.8 for Windows 11 x64
+# AirBridge 0.17.9 for Windows 11 x64
 
 ## Air Mouse
 
@@ -6,7 +6,7 @@ Use an AirPod in your hand as a Wii Remote-style pointer across every screen. Th
 
 1. Connect your AirPods, select **Air Mouse** and choose **Start tracker** if needed. Air Mouse does not take over audio: the default output is snapshotted and restored if AirPods claim it while Air Mouse is selected, calibrating, or steering. Hold the AirPod exactly how you will click: pinch grip, index fingertip on the stem, speaker end toward the screens. Tilted in the pinch is fine; keep that same grip throughout calibration.
 2. Choose **Calibrate Air Mouse**, then click the bud you are holding or press L or R. Point at the gold center and four corner targets on each monitor in sequence. Hold each aim briefly and squeeze once or press Space. Backspace undoes one capture. Esc cancels without saving.
-3. Watch the motion readings as you rotate your wrist. A mint ring estimates aim after three points on each screen. After all targets, test every display and squeeze once or press Space to save. The real mouse stays free until you enable steering. Windows media controls from other devices can also trigger captures and clicks.
+3. Watch the motion readings as you rotate your wrist. The mint ring follows relative motion immediately. Press C to center it during the first three points on each screen. Point directly at gold even if the ring is off. Once the center and two usable corners are recorded, the ring switches to the learned aim. After all targets, test every display and squeeze once or press Space to save. The real mouse stays free until you enable steering. Windows media controls from other devices can also trigger captures and clicks.
 4. Choose **Enable Air Mouse**. Squeeze the AirPod stem once to left-click and twice to right-click; a triple squeeze (previous track) middle-clicks. While steering, those squeezes are caught before media apps see them, so music does not toggle; stopping steering releases them. Hold **Space** to freeze the pointer and release to resume absolute aiming. Space also reaches the focused app. Dwell click, Voice click and a regular mouse button also select. Earbud tap and head tilt clicks are disabled in Air Mouse.
 5. Press **Ctrl+Alt+H** to stop. Changing modes, losing tracking or changing the display layout also stops steering. Air Mouse starts off each launch.
 

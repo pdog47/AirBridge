@@ -15,27 +15,59 @@ sealed class TargetGuide {
  public AirMouseMap Map {get;private set;}
  public Point Preview;
  AirMouseMap partialMap;
- public bool HasPreview {get{return Map!=null||partialMap!=null;}}
- public double MotionDegrees,Yaw,Pitch,Roll;
- Quaternion? reference;
+ public bool Learned {get{return Map!=null||partialMap!=null;}}
+ public bool HasPreview {get{return Learned||previous.HasValue;}}
+ public double Yaw,Pitch,Roll;
+
+ // Until we know the center and two independent corner directions, show
+ // relative motion only. This state must never participate in the fit.
+ Quaternion? previous;
+ double previewX,previewY;
+ readonly AirMouseFilter previewFilter=new AirMouseFilter();
+ public void RecenterPreview(){
+  if(Learned)return;
+  previous=null;previewX=previewY=0;previewFilter.Reset();
+  Preview=AirMouseMap.Target(Screens[Count/5],0);
+ }
+ void RelativePreview(long now,Quaternion q){
+  var bounds=Screens[Count/5];
+  if(previous.HasValue){
+   // Signed quaternion increments stay continuous at the Euler wrap.
+   // Include roll so a tilted grip gets feedback even on a single-axis turn.
+   // Limit the accumulated position, so reversing from an edge responds immediately.
+   var d=AirMouseMap.Delta(previous.Value,q);
+   previewX=Math.Max(-1,Math.Min(1,previewX+6*(d.Y+.5*d.X)));
+   previewY=Math.Max(-1,Math.Min(1,previewY+8*(d.Z-.5*d.X)));
+  }
+  previous=q;
+  var p=AirMouseMap.Pixel(bounds,previewX,previewY);
+  double x,y;
+  previewFilter.Filter(now,p.X,p.Y,out x,out y);
+  Preview=new Point((int)Math.Round(x),(int)Math.Round(y));
+ }
  void RefreshPreview(){
-  partialMap=null;reference=null;
+  partialMap=null;
   int step=Count%5;
   if(step>=3)partialMap=AirMouseMap.Fit(Screens[Count/5],poses.Skip(Count-step).ToArray());
-  if(partialMap!=null)Preview=partialMap.Map(poses.Last());
+  if(Learned){
+   Preview=(Map??partialMap).Map(poses.Last());
+   previous=null;
+  }else if(step==0||step==1||!previous.HasValue){
+   RecenterPreview();
+   if(step==1)previous=poses.Last();
+  }
  }
  public TargetGuide(Rectangle bounds,Rectangle[] screens){desktop=bounds;Screens=screens;}
  public bool Fresh(long now){return now>=last&&now-last<=200;}
  public void Sample(long now,double y,double p,double r){
   if(!(Math.Abs(y)<=360&&Math.Abs(p)<=360&&Math.Abs(r)<=360))return;
-  if(!Fresh(now))samples.Clear();
+  if(!Fresh(now)){samples.Clear();RecenterPreview();}
   last=now;Yaw=y;Pitch=p;Roll=r;
   var q=AirMouseMap.Pose(y,p,r);
   while(samples.Count>0&&now-samples.Peek().Item1>330)samples.Dequeue();
   samples.Enqueue(Tuple.Create(now,q));
-  if(!reference.HasValue)reference=q;
-  MotionDegrees=360/Math.PI*Math.Asin(Math.Min(1,AirMouseMap.Delta(reference.Value,q).Length()));
-  if(HasPreview)Preview=(Map??partialMap).Map(q);
+  if(Learned)Preview=(Map??partialMap).Map(q);
+  else RelativePreview(now,q);
  }
  public void Undo(){
   if(Count>0)poses.RemoveAt(Count-1);else Bud=(char)0;

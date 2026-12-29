@@ -61,6 +61,7 @@ sealed class AirMouseGuide:Form {
   KeyUp+=(s,e)=>{
    if(e.KeyCode==Keys.Escape)Close();
    else if(e.KeyCode==Keys.Space&&clock.ElapsedMilliseconds>500)CapturePoint();
+   else if(e.KeyCode==Keys.C&&!session.Learned){session.RecenterPreview();Invalidate();}
    else if(e.KeyCode==Keys.Back&&Bud!=0){
     if(session.Count>0)session.Undo();warning=null;
     Invalidate();
@@ -110,6 +111,17 @@ sealed class AirMouseGuide:Form {
    }
   }
  }
+#if AIRBRIDGE_TEST
+ // Exercise the real paint path without starting the tracker, hook or media session.
+ internal Point PaintSample(Bitmap image,double yaw,double pitch){
+  session.Sample(clock.ElapsedMilliseconds,yaw,pitch,0);
+  using(var g=Graphics.FromImage(image))
+  using(var e=new PaintEventArgs(g,new Rectangle(Point.Empty,image.Size))){
+   g.Clear(BackColor);OnPaint(e);
+  }
+  return new Point(session.Preview.X-screen.Left,session.Preview.Y-screen.Top);
+ }
+#endif
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
   Color mint=Color.FromArgb(86,237,200),gold=Color.FromArgb(255,202,93),muted=Color.FromArgb(176,199,225);
@@ -128,7 +140,7 @@ sealed class AirMouseGuide:Form {
     Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);
     write(title,box.Height/4,Color.White);
-    if(live&&!review&&i==index)write(session.HasPreview?"Mint ring shows estimated aim":string.Format("Motion {0:F1}°    •    Aim ring after point 3",session.MotionDegrees),box.Height/4+bh*2,mint);
+    if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Ring is approximate. Aim at gold. C centers ring.",box.Height/4+bh*2,mint);
     if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°",session.Yaw,session.Pitch,session.Roll),box.Height/10-bh,muted);
     write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
     write("Backspace   Undo      •      Esc   Cancel",box.Height*3/4,muted);
@@ -138,6 +150,14 @@ sealed class AirMouseGuide:Form {
     Target(g,AirMouseMap.Target(box,step),gold,true);
    }
   }
-  if(session.HasPreview&&live)Target(g,new Point(session.Preview.X-screen.Left,session.Preview.Y-screen.Top),mint,true);
+  if(session.HasPreview&&live){
+   // Keep the gold capture target visible inside the larger mint ring.
+   var x=session.Preview.X-screen.Left;var y=session.Preview.Y-screen.Top;
+   using(var outline=new Pen(BackColor,8))
+   using(var ring=new Pen(mint,4)){
+    g.DrawEllipse(outline,x-39,y-39,78,78);
+    g.DrawEllipse(ring,x-39,y-39,78,78);
+   }
+  }
  }
 }

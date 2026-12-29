@@ -39,6 +39,38 @@ static class AirMouseTests {
   Action<bool,string> check=(ok,name)=>{checks++;if(!ok)UiFit.Miss(ref bad,"Air Mouse "+name);};
   var screen=new Rectangle(-1920,-120,1920,1080);
   {
+   var b=new Rectangle(-800,-600,800,600);
+   var motion=new TargetGuide(b,new[]{b}){Bud='R'};
+   var c=AirMouseMap.Target(b,0);
+   check(!motion.HasPreview,"no ring before motion");
+   motion.Sample(0,179,40,15);
+   check(motion.HasPreview&&!motion.Learned&&motion.Preview==c,"first sample starts at physical center");
+   motion.Sample(20,-179,40,15);
+   check(Math.Abs(motion.Preview.X-c.X)<90,"wrap stays local");
+   motion.Sample(300,0,0,0);
+   check(motion.Preview==c,"resume resets approximate preview");
+   motion.Sample(320,-6,5,0);
+   check(motion.Preview.X>c.X+20&&motion.Preview.Y<c.Y-20,"both axes before capture");
+   motion.RecenterPreview();
+   motion.Sample(340,20,30,0);
+   check(motion.Preview==c&&motion.Count==0,"manual preview center");
+   motion.Sample(360,20,30,10);
+   check(motion.Preview!=c,"roll responds before capture");
+   motion.Sample(700,0,0,0);
+   for(int k=1;k<=10;k++)motion.Sample(700+20*k,-7*k,0,0);
+   int edge=motion.Preview.X;
+   motion.Sample(920,-65,0,0);
+   check(b.Contains(motion.Preview)&&motion.Preview.X<edge,"reverse from saturated edge");
+   using(var ui=new AirMouseGuide(b,new[]{b},b,'L',()=>true))
+   using(var image=new Bitmap(b.Width,b.Height)){
+    var pt=ui.PaintSample(image,0,0);
+    var ring=image.GetPixel(pt.X+39,pt.Y);
+    var target=image.GetPixel(pt.X+25,pt.Y);
+    check(pt==new Point(400,300)&&ring.G>200&&ring.R<130,"paint mint before capture");
+    check(target.R>220&&target.B<130,"gold target visible within ring");
+   }
+  }
+  {
    var boxes=new[]{new Rectangle(0,0,1920,1080),new Rectangle(-1440,-1600,1440,2560)};
    var bounds=Rectangle.Union(boxes[0],boxes[1]);
    var guide2=new TargetGuide(bounds,boxes){Bud='R'};
@@ -56,9 +88,17 @@ static class AirMouseTests {
    feed(0);check(guide2.Capture(tick)!=null,"duplicate aim");
    guide2.Undo();check(guide2.Count==0,"undo center");
    for(int i=0;i<10;i++){
-    feed(i);check(guide2.Capture(tick)==null,"squeeze target "+i);
+    if(i==5){
+     guide2.Sample(tick,ys[i],ps[i],0);
+     check(guide2.HasPreview&&!guide2.Learned&&guide2.Preview==AirMouseMap.Target(boxes[1],0),"next screen preview starts at its own center");
+     tick+=20;
+    }
+    feed(i);
+    if(i%5<3)check(guide2.HasPreview&&boxes[i/5].Contains(guide2.Preview),"early preview stays on active display "+i);
+    if(i==1)guide2.RecenterPreview();
+    check(guide2.Capture(tick)==null,"squeeze target "+i);
     if(i==2){
-     check(guide2.HasPreview,"first three points enable ring");
+     check(guide2.HasPreview&&guide2.Learned,"three points switch ring to fitted position");
      guide2.Sample(tick,0,0,0);
      check(guide2.Preview==new Point(960,540),"neutral on main monitor");
      guide2.Sample(tick+20,0,4,0);
