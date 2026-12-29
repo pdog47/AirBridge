@@ -71,7 +71,8 @@ sealed class BudArt:Control {
 
 // Composite the actual window directly against the desktop.
 static class WindowTint {
- static double opacity=.72;
+ public const int DefaultPercent=97;
+ static double opacity=DefaultPercent/100.0;
  static Form tray,home;
  public static void Attach(Form f,bool primary){
   if(primary)home=f;else tray=f;

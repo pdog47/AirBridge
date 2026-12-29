@@ -191,7 +191,8 @@ class Home:Form {
  Button Btn(Control p,string title,int x,int y,int w,Action click){
  var b=new Button{Bounds=new Rectangle(x,y,w,36),Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(233,249,243),ForeColor=ink,Cursor=Cursors.Hand};
  Brand.Round(b,18);b.FlatAppearance.BorderSize=0;b.FlatAppearance.BorderColor=Color.FromArgb(202,221,211);b.Click+=(s,e)=>click();p.Controls.Add(b);return b;}
- void OpenSettings(){Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound");}
+ readonly ContextMenuStrip preferences=new ContextMenuStrip();
+ void OpenSettings(){preferences.Show(settings,0,settings.Height);}
  void PaintListen(BudListen mode){
  both.BackColor=mode==BudListen.Both?accent:Color.White;both.ForeColor=mode==BudListen.Both?Color.White:ink;
  leftOnly.BackColor=mode==BudListen.SoloLeft?accent:Color.White;leftOnly.ForeColor=mode==BudListen.SoloLeft?Color.White:ink;
@@ -213,16 +214,21 @@ class Home:Form {
  Brand.Title(this,26,8,186);
  Btn(this,"\u2212",630,19,38,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
  Btn(this,"\u00d7",676,19,38,Hide).AccessibleName="Close to tray";
- var tint=Write(this,"Opacity 72%",221,20,105,34,14,true);
- var slider=new TrackBar{Minimum=55,Maximum=100,Value=72,TickStyle=TickStyle.None,AutoSize=false,
+ var audioSettings=preferences.Items.Add("Sound settings",null,(s,e)=>Process.Start(offer?"ms-settings:bluetooth":"ms-settings:sound"));
+ preferences.Opening+=(s,e)=>audioSettings.Text=offer?"Bluetooth settings":"Sound settings";
+ preferences.Items.Add(new ToolStripSeparator());
+ var tint=new ToolStripLabel("Opacity "+WindowTint.DefaultPercent+"%");
+ preferences.Items.Add(tint);
+ var slider=new TrackBar{Minimum=55,Maximum=100,Value=WindowTint.DefaultPercent,TickStyle=TickStyle.None,AutoSize=false,
   Bounds=new Rectangle(322,25,120,28),AccessibleName="Window opacity percent",BackColor=Brand.Mist,
   Enabled=!SystemInformation.HighContrast};
  if(SystemInformation.HighContrast)tint.Text="High contrast";
  slider.ValueChanged+=(s,e)=>{tint.Text="Opacity "+slider.Value+"%";WindowTint.Set(slider.Value);};
- Controls.Add(slider);
+ preferences.Items.Add(new ToolStripControlHost(slider){AutoSize=false,Size=new Size(190,32)});
+ Disposed+=(s,e)=>preferences.Dispose();
  Shown+=(s,e)=>WindowTint.Attach(this,true);
 
- settings=Btn(this,"Sound settings",454,19,166,OpenSettings);
+ settings=Btn(this,"Settings",454,19,166,OpenSettings);
  var top=Card(26,79,688,96);top.BackColor=Color.FromArgb(218,242,231);
  var image=new BudArt{BackColor=top.BackColor,Bounds=new Rectangle(9,10,76,76)};top.Controls.Add(image);
  state=Write(top,"AirPods Pro",92,14,358,34,21,true);buds=Write(top,"",93,49,358,28,14,false);
@@ -288,7 +294,7 @@ class Home:Form {
  state.Text=status;buds.Text=levels;route.Text=output;mic.Text=input;ear.Text=sensor;id=device;
  link.Text=connect.Text;link.Enabled=connect.Enabled;
  drop.Text=leave.Text;drop.Enabled=leave.Enabled;
- offer=bluetooth;settings.Text=bluetooth?"Bluetooth settings":"Sound settings";
+ offer=bluetooth;
  usb.Enabled=y.Enabled;air.Enabled=a.Enabled;usb.BackColor=y.BackColor;usb.ForeColor=y.ForeColor;air.BackColor=a.BackColor;air.ForeColor=a.ForeColor;
  }
 #if AIRBRIDGE_TEST
@@ -299,7 +305,7 @@ class Home:Form {
  n+=UiFit.Check(headMode);n+=UiFit.Check(airMode);
  n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
  n+=UiFit.Check(tap);n+=UiFit.Check(dwell);
- settings.Text="Bluetooth settings";n+=UiFit.Check(settings);settings.Text="Sound settings";
+ if(settings.Text!="Settings"||preferences.Items.Count!=4)UiFit.Miss(ref n,"Settings menu");
  n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);
  history.Text=Copy.Failed+" (0x80070057)";n+=UiFit.Check(history);

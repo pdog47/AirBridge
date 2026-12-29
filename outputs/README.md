@@ -1,6 +1,14 @@
-# AirBridge 0.17.13 for Windows 11 x64
+# AirBridge 0.17.14 for Windows 11 x64
+
+## Settings
+
+Home and the tray open at 97% opacity. Use Settings to adjust opacity for the session or open Windows audio settings. High contrast remains fully opaque.
 
 ## Air Mouse
+
+Select Air Mouse before starting WPods tracking. The first start can download a 92 MiB tracker from the 0.17.14 release. AirBridge verifies its SHA-256 and caches it under LocalAppData. If unavailable, the existing tracker and media controls remain the fallback. Direct press reports are requested only during calibration and steering. Look for Direct beside Presses when a report arrives. Out-of-ear reporting depends on the device. Space or timed hold still works for calibration.
+
+The direct report implementation uses protocol information from [MousePods by Matteo Gaudioso](https://github.com/starman-tech/Mousepods/blob/main/airpods_mouse_controller.py), adapted for C# and WPods. See MousePods/LICENSE and MousePods/NOTICE.
 
 Press **A** during calibration for a stricter two-second hold, or **D** for the usual 1.4 seconds. Press the same key again for manual capture. Move between targets and confirm the final review yourself.
 

@@ -297,6 +297,7 @@ internal static class Program
 
         var sentStart = false;
         var headPackets = 0;
+        bool reporting=false;
         var sentSamples = 0;
         var lastDisplay = Stopwatch.StartNew();
         var buffer = new byte[4096];
@@ -373,11 +374,15 @@ internal static class Program
 
                 foreach (var packet in framer.Push(chunk))
                 {
-                    if (!HeadTrackingDecoder.IsHeadTrackingPacket(packet))
-                    {
-                        continue;
+                    if(device is WPodsTransport && reporting!=StemReports.Requested){
+                        bool desired=StemReports.Requested;
+                        await device.WritePacketAsync(StemReports.Subscribe(desired),lifetime.Token);
+                        reporting=desired;
+                        Console.Error.WriteLine(reporting?"stem:on":"stem:off");
                     }
-
+                    int press=StemReports.Decode(packet);
+                    if(reporting && press>0 && StemReports.Requested)Console.Error.WriteLine("stem:"+press);
+                    if (!HeadTrackingDecoder.IsHeadTrackingPacket(packet))continue;
                     headPackets++;
                     var sample = decoder.Process(packet);
                     if (sample is null)
@@ -405,6 +410,7 @@ internal static class Program
         }
         finally
         {
+            if(reporting)try{await device.WritePacketAsync(StemReports.Subscribe(false),CancellationToken.None);}catch(IOException){}
             if (sentStart && options.SendStop)
             {
                 await TrySendStop(device, options);
@@ -2571,6 +2577,13 @@ internal sealed class RawDump : IAsyncDisposable
     }
 }
 
+// Protocol reference: MousePods by Matteo Gaudioso, Apache-2.0.
+internal static class StemReports {
+    public static volatile bool Requested;
+    public static byte[] Subscribe(bool on) => [4,0,4,0,9,0,0x39,(byte)(on?15:0),0,0,0];
+    public static int Decode(byte[] packet) =>
+        packet is [4,0,4,0,0x19,0,>=5 and <=7,..] ? packet[6]-4 : 0;
+}
 internal sealed class ConsoleLifetime : IDisposable
 {
     private readonly CancellationTokenSource _source;
@@ -2602,7 +2615,11 @@ internal sealed class ConsoleLifetime : IDisposable
         Console.CancelKeyPress += handler;
         // AirBridge modification: stop via the same cleanup path on parent exit or a stop line.
         if (Console.IsInputRedirected && Environment.GetEnvironmentVariable("AIRBRIDGE_PARENT") == "1")
-            _ = Task.Run(() => { try { Console.ReadLine(); source.Cancel(); } catch (ObjectDisposedException) {} });
+            _ = Task.Run(() => { try {
+                while(Console.ReadLine() is string command && command is "stem-on" or "stem-off")
+                    StemReports.Requested=command=="stem-on";
+                source.Cancel();
+            } catch (ObjectDisposedException) {} });
 
         return new ConsoleLifetime(source, default, handler);
     }

@@ -74,13 +74,29 @@ static class StemClicks {
  static readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
  static StemSession session;
  static Func<bool> ready;
+ public static Action<bool> RequestReports;
+ public static bool Direct {get;private set;}
+ internal static int DirectKey(string line){
+  return line=="stem:1"?StemDecider.PlayPause:line=="stem:2"?StemDecider.NextTrack:line=="stem:3"?StemDecider.PrevTrack:0;
+ }
+ public static void Report(string line){
+  if(ready==null)return;
+  if(line=="stem:on"||line=="stem:off"){Log(line);return;}
+  int key=DirectKey(line);
+  if(key==0)return;
+  Direct=true;
+  var action=decider.Command(key,clock.ElapsedMilliseconds);
+  Log("Direct "+line+" action="+action);
+  if(action!=StemAction.None)Click(action);
+ }
  static Action capture;
  public static bool Start(Control owner,Func<bool> active,Action onCapture=null){
 #if AIRBRIDGE_TEST
   return true;
 #else
   Stop();
-  ready=active;capture=onCapture;
+  ready=active;capture=onCapture;Direct=false;
+  if(RequestReports!=null)RequestReports(true);
   var handle=owner.Handle;
   try{session=new StemSession(owner);Log("Bluetooth session on");}
   catch(Exception e){Log("Bluetooth session failed: "+e.Message);}
@@ -92,7 +108,8 @@ static class StemClicks {
  }
  public static void Stop(){
 #if !AIRBRIDGE_TEST
-  ready=null;capture=null;
+  if(ready!=null&&RequestReports!=null)RequestReports(false);
+  ready=null;capture=null;Direct=false;
   if(session!=null){session.Dispose();session=null;}
   if(hook==IntPtr.Zero)return;
   UnhookWindowsHookEx(hook);hook=IntPtr.Zero;

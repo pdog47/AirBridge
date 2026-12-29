@@ -167,6 +167,12 @@ static class AirMouseTests {
    check(AirMouseMap.Load(bounds,"targets1|R|0,0,1920,1080|bad")==null,"reject malformed target profile");
   }
   var sink=new Sink();
+  var direct=new StemDecider();
+  check(direct.Command(StemClicks.DirectKey("stem:1"),1000)==StemAction.Left,"direct left");
+  check(direct.Command(StemDecider.PlayPause,1100)==StemAction.None,"no duplicate media click");
+  check(direct.Command(StemClicks.DirectKey("stem:2"),1300)==StemAction.Right,"direct right");
+  check(direct.Command(StemClicks.DirectKey("stem:3"),1600)==StemAction.Middle,"direct middle");
+  check(StemClicks.DirectKey("stem:on")==0,"subscription never clicks");
   var guide=new AirMouseCalibration(screen,sink);
   check(guide.Phase==0&&guide.Capture(0)!=null,"bud choice first");
   check(!guide.ChooseBud('X')&&guide.ChooseBud('R')&&guide.BudName=="Right AirPod","choose right bud");

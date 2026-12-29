@@ -11,7 +11,44 @@ partial class Macros {
  bool testing,detected; CheckBox wpods,camera;
  public bool AirPodsConnected;
  int loadedGaze=100; NumericUpDown gazeScale;
- string TrackerPath {get{return Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
+ string selectedTracker;
+ string TrackerPath {get{return selectedTracker??Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
+ const string StemHash="98487721B0D687396DD4C0374E4DB45CCC5175DD012E96DDBA585182DD69DB09";
+ static bool VerifiedTracker(string path){
+  if(!File.Exists(path)||new FileInfo(path).Length!=96456931)return false;
+  using(var sha=System.Security.Cryptography.SHA256.Create())
+  using(var file=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","")==StemHash;
+ }
+ static string PrepareTracker(string original){
+  // Cache separately so a failed update cannot overwrite the working tracker.
+  string temp=null;
+  try{
+   if(VerifiedTracker(original))return original;
+   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AirBridge","Tracker",StemHash);
+   Directory.CreateDirectory(dir);
+   string dest=Path.Combine(dir,"aap-headtracker.exe");
+   if(VerifiedTracker(dest))return dest;
+   temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
+   System.Net.ServicePointManager.SecurityProtocol|=System.Net.SecurityProtocolType.Tls12;
+   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.14/aap-headtracker.exe");
+   request.UserAgent="AirBridge";request.Timeout=15000;request.ReadWriteTimeout=20000;
+   using(var response=request.GetResponse()){
+    if(response.ResponseUri.Scheme!="https"||response.ContentLength>96456931)return null;
+    using(var input=response.GetResponseStream())
+    using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     byte[] buffer=new byte[65536];int n;
+     while((n=input.Read(buffer,0,buffer.Length))>0){
+      if(file.Length+n>96456931)return null;
+      file.Write(buffer,0,n);
+     }
+    }
+   }
+   if(!VerifiedTracker(temp))return null;
+   File.Move(temp,dest);
+   return dest;
+  }catch(Exception){return null;}
+  finally{if(temp!=null)try{File.Delete(temp);}catch{}}
+ }
  // Camera tracker mode: an external OpenTrack sender (for example the OpenTrack
  // webcam/neuralnet tracker) uses yaw for left/right and keeps roll near zero.
  // Head Mouse then steers from yaw instead of the bundled tracker's roll. Only
@@ -53,6 +90,14 @@ partial class Macros {
  bool wasListening=listen.Checked;
  wpods.Enabled=check.Enabled=start.Enabled=demo.Enabled=false;
  try{
+ bool direct=false;
+ if(!simulation&&run&&wpods.Checked&&Handheld){
+  info.Text="Checking direct stem tracker (92 MB on first use)…";
+  string original=Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");
+  selectedTracker=await Task.Run(()=>PrepareTracker(original));
+  if(IsDisposed)return;
+  direct=selectedTracker!=null;
+ }
  if(!File.Exists(TrackerPath)){info.Text="Tracker executable missing.";return;}
  if(!simulation){
  info.Text="Checking Bluetooth service…";
@@ -75,6 +120,20 @@ partial class Macros {
  listen.Enabled=false;
  camera.Checked=false;camera.Enabled=false;
  bridge=OpenTracker(simulation?"airbridge-test":"bridge --host 127.0.0.1 --port 4242"+(wpods.Checked?" --start-format devmotion6":""));
+ if(direct){
+  var sender=bridge;
+  StemClicks.RequestReports=on=>{
+   try{if(bridge==sender)sender.StandardInput.WriteLine(on?"stem-on":"stem-off");}
+   catch(IOException){}catch(InvalidOperationException){}
+  };
+  sender.ErrorDataReceived+=(s,e)=>{
+   string line=e.Data;
+   if(line==null||!line.StartsWith("stem:"))return;
+   var age=Stopwatch.StartNew();
+   try{BeginInvoke(new Action(()=>{if(bridge==sender&&age.ElapsedMilliseconds<300)StemClicks.Report(line);}));}
+   catch(InvalidOperationException){}
+  };
+ }
  bridge.BeginOutputReadLine();bridge.BeginErrorReadLine();
  start.Text="Stop tracker";start.Enabled=!simulation;
  info.Text=simulation?"Simulated motion only. Macros disabled.":"Waiting for motion. Face forward for calibration. Enable macros after checking readings.";
@@ -84,7 +143,7 @@ partial class Macros {
  if(!IsDisposed)info.Text=simulation?(detected?"Passed — simulated double nod received from AAP Head Tracker. No hardware used.":"No simulated nod detected."):active.ExitCode!=0?"Tracker failed or channel busy. Live macros off.":"Tracker stopped. Live macros disarmed.";
  }catch(Exception ex){if(!IsDisposed)info.Text="Tracker error: "+ex.Message;}
  finally{
- if(bridge!=null){bridge.Dispose();bridge=null;if(!IsDisposed){arm.Checked=false;listen.Checked=wasListening;ResetMotion();}}
+ if(bridge!=null){StemClicks.RequestReports=null;bridge.Dispose();bridge=null;if(!IsDisposed){arm.Checked=false;listen.Checked=wasListening;ResetMotion();}}
  testing=false;
  if(!IsDisposed){camera.Enabled=wpods.Enabled=arm.Enabled=listen.Enabled=check.Enabled=start.Enabled=demo.Enabled=true;start.Text="Start tracker";}
  }

@@ -94,6 +94,16 @@ internal sealed class WPodsTransport : IAapTransport {
         if(await server.ReadAsync(b,ct)!=10||Convert.ToHexString(b,0,10)!="41506655443322110000")throw new Exception("Hello");
         await server.WriteAsync(new byte[]{2,0,0,0,0},ct);
         using var client=await open;
+        foreach(bool on in new[]{true,false}){
+            await client.WritePacketAsync(StemReports.Subscribe(on),ct);
+            if(await server.ReadAsync(b,ct)!=11||b[6]!=0x39||b[7]!=(on?15:0))throw new Exception("Stem control");
+        }
+        for(byte i=5;i<=8;i++){
+            await server.WriteAsync(new byte[]{0,4,0,4,0,25,0,i,0,4,0,4,0},ct);
+            int length=await client.ReadAsync(b,ct);
+            var packet=new AapStreamFramer().Push(b[..length]).Single();
+            if(StemReports.Decode(packet)!=(i==8?0:i-4))throw new Exception("Stem report");
+        }
         await client.WritePacketAsync(new byte[]{4,0,4,0},ct);
         if(await server.ReadAsync(b,ct)!=4||b[0]!=4)throw new Exception("Send");
         await server.WriteAsync(new byte[]{3,0},ct);
