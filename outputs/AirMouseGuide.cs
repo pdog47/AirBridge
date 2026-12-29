@@ -62,7 +62,7 @@ sealed class AirMouseGuide:Form {
    if(e.KeyCode==Keys.Escape)Close();
    else if(e.KeyCode==Keys.Space&&clock.ElapsedMilliseconds>500)CapturePoint();
    else if(e.KeyCode==Keys.C&&!session.Learned){session.RecenterPreview();Invalidate();}
-   else if(e.KeyCode==Keys.H){session.FlipHorizontal();Invalidate();}
+   else if(e.KeyCode==Keys.H){warning=session.FlipHorizontal()?null:"Could not save horizontal direction.";warningUntil=clock.ElapsedMilliseconds+2500;Invalidate();}
    else if(e.KeyCode==Keys.V&&!session.Learned){session.FlipEarlyY=!session.FlipEarlyY;session.RecenterPreview();Invalidate();}
    else if((e.KeyCode==Keys.D||e.KeyCode==Keys.A)&&session.Map==null){session.ToggleHold(e.KeyCode==Keys.A);warning=null;Invalidate();}
    else if(e.KeyCode==Keys.Back&&Bud!=0){
@@ -151,10 +151,11 @@ sealed class AirMouseGuide:Form {
     Action<string,int,Color> write=(str,y,c)=>TextRenderer.DrawText(g,str,font,new Rectangle(box.Left+8,box.Top+y,box.Width-16,bh*2),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     write("SCREEN "+(i+1)+"    /    "+BudName+"    /    "+session.Count+" of "+monitors.Length*5,box.Height/4-bh*2,mint);
     write(title,box.Height/4,Color.White);
+    if(StemClicks.EarStatus!="")write(StemClicks.EarStatus,box.Height*3/4+bh*2,muted);
     if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Ignore the ring until 3 points   •   H / V flip   •   C centers",box.Height/4+bh*2,mint);
     if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°    •    Presses {3}",session.Yaw,session.Pitch,session.Roll,presses)+(StemClicks.Direct?"   •   Direct":""),box.Height/10-bh,muted);
     write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
-    write((review?"H flips left/right   •   ":"")+"Backspace   Undo      •      Esc   Cancel",box.Height*3/4,muted);
+    write((AirDirection.Reversed?"H   Reversed":"H   Normal")+"    •    Backspace   Undo    •    Esc   Cancel",box.Height*3/4,muted);
    }
    if(!review&&i==index){
     for(int j=0;j<step;j++)Target(g,AirMouseMap.Target(box,j),mint,false);

@@ -226,6 +226,13 @@ class Home:Form {
   }catch(Exception){MessageBox.Show(this,"Could not save the ear detection preference.");}
  };
  preferences.Items.Add(manage);
+ var reverse=new ToolStripMenuItem("Reverse Air Mouse left/right");
+ preferences.Opening+=(s,e)=>reverse.Checked=AirDirection.Reversed;
+ reverse.Click+=(s,e)=>{
+  if(!AirDirection.Toggle())MessageBox.Show(this,"Could not save horizontal direction.");
+  reverse.Checked=AirDirection.Reversed;
+ };
+ preferences.Items.Add(reverse);
  preferences.Items.Add(new ToolStripSeparator());
  var tint=new ToolStripLabel("Opacity "+WindowTint.DefaultPercent+"%");
  preferences.Items.Add(tint);
@@ -316,7 +323,7 @@ class Home:Form {
  n+=UiFit.Check(headMode);n+=UiFit.Check(airMode);
  n+=UiFit.Check(mouseButton);n+=UiFit.Check(trackerButton);n+=UiFit.Check(calibrateButton);
  n+=UiFit.Check(tap);n+=UiFit.Check(dwell);
- if(settings.Text!="Settings"||preferences.Items.Count!=5)UiFit.Miss(ref n,"Settings menu");
+ if(settings.Text!="Settings"||preferences.Items.Count!=6)UiFit.Miss(ref n,"Settings menu");
  n+=UiFit.Check(settings);
  history.Text=Copy.Held;n+=UiFit.Check(history);
  history.Text=Copy.Failed+" (0x80070057)";n+=UiFit.Check(history);

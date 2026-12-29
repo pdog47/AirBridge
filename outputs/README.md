@@ -1,4 +1,4 @@
-# AirBridge 0.17.16 for Windows 11 x64
+# AirBridge 0.17.17 for Windows 11 x64
 
 ## Settings
 
@@ -11,6 +11,8 @@ Settings → Disable ear detection during Air Mouse enables an experimental WPod
 AirBridge pauses its local wear-triggered playback and macros during calibration and steering regardless of the device option. Your prior Windows preference is retained.
 
 ## Air Mouse
+
+Settings → Reverse Air Mouse left/right changes both the ring and steering within each monitor. H toggles the same saved preference at any calibration step. If the direction changes after learning your grip, use H during review. The ear status distinguishes a request from a reported state.
 
 Aim the same end of the bud at each gold target with your wrist. Keep a fixed grip. For the first three points, follow the targets even if the preview ring is off. The fitted pointer tracks a direction and ignores twist around that direction. Press D for timed capture or Space for manual capture if no squeeze arrives. After calibration, Dwell click can select without a stem press. AirBridge.stem.txt records stem requests, reported wear states, stem-control replies and press codes when available. The last reported wear state may be stale.
 

@@ -97,7 +97,7 @@ static class StemClicks {
   return true;
 #else
   Stop();
-  ready=active;capture=onCapture;Direct=false;
+  earStatus="";ready=active;capture=onCapture;Direct=false;
   if(RequestReports!=null)RequestReports(true);
   var handle=owner.Handle;
   try{session=new StemSession(owner);Log("Bluetooth session on");}
@@ -159,7 +159,22 @@ static class StemClicks {
  }
  // Diagnostic trail beside the exe so a squeeze that does nothing can be
  // told apart from one Windows never delivered. Never throws into the hook.
- internal static void LogEar(string line){Log(line);}
+ static volatile string earStatus="";
+ internal static string EarStatus {get{return earStatus;}}
+ internal static void LogEar(string line){
+  earStatus=EarLabel(line);
+  Log(line);
+ }
+ internal static string EarLabel(string line){
+  switch(line){
+   case "stem:ear:device-off":case "stem:ear:already-off":return "Ear detection reported off";
+   case "stem:ear:device-on":return "Ear detection reported on";
+   case "stem:ear:off-requested":return "Ear detection off unconfirmed";
+   case "stem:ear:off-failed":case "stem:ear:pipe-failed":return "Ear request failed";
+   case "stem:ear:restore-pending":return "Ear restore pending";
+   default:return "";
+  }
+ }
  static void Log(string line){
   try{
    File.AppendAllText(Path.Combine(Application.StartupPath,"AirBridge.stem.txt"),

@@ -4,6 +4,27 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.IO;
+
+// One user preference, independent of pose data and screen order.
+static class AirDirection {
+ static readonly string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AirBridge","reverse-air-x.enabled");
+#if AIRBRIDGE_TEST
+ public static bool Reversed;
+#else
+ public static bool Reversed=File.Exists(path);
+#endif
+ public static int Sign {get{return Reversed?-1:1;}}
+ public static bool Toggle(){
+#if !AIRBRIDGE_TEST
+  try{
+   if(Reversed)File.Delete(path);
+   else{Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,"enabled");}
+  }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+#endif
+  Reversed=!Reversed;return true;
+ }
+}
 
 // Reverse the bundled tracker's signed Y-X-Z decomposition. Comparing rotations
 // relative to the grip avoids Euler wrap at +/-180 and an assumed "upright" bud.
@@ -157,7 +178,7 @@ sealed class AirMouseMap {
    var offset=Ray(pose)-forward;
    double x=Vector3.Dot(forward,Vector3.Cross(offset,down))/determinant;
    double y=Vector3.Dot(forward,Vector3.Cross(right,offset))/determinant;
-   return Pixel(Screen,Origin??Target(Screen,0),Reach(SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
+   return Pixel(Screen,Origin??Target(Screen,0),Reach(AirDirection.Sign*SignX*x*Horizontal/100),Reach(SignY*y*Vertical/100));
   }
   var d=directional?Direction(pose):Delta(center,pose);
   for(int i=0;i<4;i++){
@@ -165,7 +186,7 @@ sealed class AirMouseMap {
    float a=Area(d,corners[j]),b=Area(corners[i],d);
    if(a<-.0000001f||b<-.0000001f)continue;
    var v=(a*signs[i]+b*signs[j])/Area(corners[i],corners[j]);
-   return Pixel(Screen,SignX*v.X,SignY*v.Y);
+   return Pixel(Screen,AirDirection.Sign*SignX*v.X,SignY*v.Y);
   }
   return Target(Screen,0);
  }

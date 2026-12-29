@@ -18,20 +18,13 @@ sealed class TargetGuide {
  public bool Learned {get{return Map!=null||partialMap!=null;}}
  public bool HasPreview {get{return Learned||previous.HasValue;}}
  public double Yaw,Pitch,Roll;
- public bool FlipEarlyY=true,FlipEarlyX=true;
- public void FlipHorizontal(){
+ public bool FlipEarlyY=true;
+ public bool FlipHorizontal(){
   ResetHold();
-  if(Map==null){if(!Learned){FlipEarlyX=!FlipEarlyX;RecenterPreview();}return;}
-  // Swap left and right corner assignments within each panel, including saved data.
-  var swapped=poses.ToArray();
-  for(int i=0;i<Count;i+=5){
-   swapped[i+1]=poses[i+2];swapped[i+2]=poses[i+1];
-   swapped[i+3]=poses[i+4];swapped[i+4]=poses[i+3];
-  }
-  var fit=AirMouseMap.Panels(desktop,Screens,swapped,Bud);
-  if(fit==null)return;
-  poses.Clear();poses.AddRange(swapped);Map=fit;
-  Preview=Map.Map(Yaw,Pitch,Roll);
+  if(!AirDirection.Toggle())return false;
+  if(Learned)Preview=(Map??partialMap).Map(Yaw,Pitch,Roll);
+  else RecenterPreview();
+  return true;
  }
  public bool AutoHold {get;private set;}
  public int HoldPercent {get;private set;}
@@ -71,7 +64,7 @@ sealed class TargetGuide {
   if(previous.HasValue){
    // Before two corners are known, use absolute yaw and pitch relative
    // to the first sample. Rolling the bud is not a steering input.
-   previewX=Math.Max(-1,Math.Min(1,(FlipEarlyX?3:-3)*Math.Sin((Yaw-previewYaw)*Math.PI/180)));
+   previewX=Math.Max(-1,Math.Min(1,(3*AirDirection.Sign)*Math.Sin((Yaw-previewYaw)*Math.PI/180)));
    previewY=Math.Max(-1,Math.Min(1,(FlipEarlyY?4:-4)*Math.Sin((Pitch-previewPitch)*Math.PI/180)));
   }else{previewYaw=Yaw;previewPitch=Pitch;}
   previous=q;

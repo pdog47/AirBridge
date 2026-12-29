@@ -99,6 +99,7 @@ static class AirMouseTests {
    int edge=motion.Preview.X;
    motion.Sample(920,-10,0,0);
    check(b.Contains(motion.Preview)&&motion.Preview.X<edge,"reverse from saturated edge");
+   motion.FlipHorizontal();
    using(var ui=new AirMouseGuide(b,new[]{b},b,'L',()=>true))
    using(var image=new Bitmap(b.Width,b.Height)){
     var pt=ui.PaintSample(image,0,0);
@@ -145,6 +146,11 @@ static class AirMouseTests {
     check(guide2.Capture(tick)==null,"squeeze target "+i);
     if(i==2){
      check(guide2.HasPreview&&guide2.Learned,"three points switch ring to fitted position");
+     guide2.Sample(tick,-6,0,0);
+     var unflipped=guide2.Preview;
+     guide2.FlipHorizontal();
+     check(unflipped.X>960&&guide2.Preview.X<960&&guide2.Preview.Y==unflipped.Y,"flip during partial calibration");
+     guide2.FlipHorizontal();
      guide2.Sample(tick,0,0,0);
      check(guide2.Preview==new Point(960,540),"neutral on main monitor");
      guide2.Sample(tick+20,0,4,0);
@@ -155,7 +161,10 @@ static class AirMouseTests {
     }
    }
    string beforeFlip=guide2.Data;
+   var liveBefore=guide2.Map.Map(12,8,0);
    guide2.FlipHorizontal();
+   var liveAfter=guide2.Map.Map(12,8,0);
+   check(liveBefore.X<200&&liveAfter.X>1600&&liveBefore.Y==liveAfter.Y&&beforeFlip==guide2.Data,"live horizontal flip preserves height and pose data");
    var mirror=AirMouseMap.Load(bounds,guide2.Data);
    check(mirror!=null&&mirror.Map(12,8,0).X>1600&&mirror.Map(40,29,0).X>-500,"review mirror persists on both screens");
    guide2.FlipHorizontal();
@@ -175,6 +184,7 @@ static class AirMouseTests {
    check(AirMouseMap.Load(bounds,"targets1|R|0,0,1920,1080|bad")==null,"reject malformed target profile");
   }
   var sink=new Sink();
+  check(StemClicks.EarLabel("stem:ear:off-requested").Contains("unconfirmed")&&StemClicks.EarLabel("stem:ear:device-off").Contains("reported off"),"ear request is distinct from confirmation");
   var direct=new StemDecider();
   check(direct.Command(StemClicks.DirectKey("stem:1"),1000)==StemAction.Left,"direct left");
   check(direct.Command(StemDecider.PlayPause,1100)==StemAction.None,"no duplicate media click");
