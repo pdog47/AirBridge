@@ -1,4 +1,4 @@
-# AirBridge 0.17.17 for Windows 11 x64
+# AirBridge 0.17.18 for Windows 11 x64
 
 ## Settings
 
@@ -16,7 +16,7 @@ Settings → Reverse Air Mouse left/right changes both the ring and steering wit
 
 Aim the same end of the bud at each gold target with your wrist. Keep a fixed grip. For the first three points, follow the targets even if the preview ring is off. The fitted pointer tracks a direction and ignores twist around that direction. Press D for timed capture or Space for manual capture if no squeeze arrives. After calibration, Dwell click can select without a stem press. AirBridge.stem.txt records stem requests, reported wear states, stem-control replies and press codes when available. The last reported wear state may be stale.
 
-Select Air Mouse before starting WPods tracking. The first start can download a 92 MiB tracker from the 0.17.16 release. AirBridge verifies its SHA-256 and caches it under LocalAppData. If unavailable, the existing tracker and media controls remain the fallback. Direct press reports are requested only during calibration and steering. Look for Direct beside Presses when a report arrives. Out-of-ear reporting depends on the device. Space or timed hold still works for calibration.
+Select Air Mouse before starting WPods tracking. The first start can download a 92 MiB tracker from the 0.17.18 release. AirBridge verifies its SHA-256 and caches it under LocalAppData. If unavailable, the existing tracker and media controls remain the fallback. Air Mouse prepares stem notifications before motion and releases them while idle. It re-arms them during calibration and steering and after a primary bud change. Direct counts recognized tracker events independently of capture. Long presses are diagnostic only. The former startup sequence is retried if no motion packet arrives within 2.2 seconds. Out-of-ear reporting depends on the device. Space or timed hold still works for calibration.
 
 The direct report implementation uses protocol information from [MousePods by Matteo Gaudioso](https://github.com/starman-tech/Mousepods/blob/main/airpods_mouse_controller.py), adapted for C# and WPods. See MousePods/LICENSE and MousePods/NOTICE.
 

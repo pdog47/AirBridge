@@ -85,7 +85,7 @@ internal sealed class WPodsTransport : IAapTransport {
     }
     public void Dispose()=>pipe.Dispose();
     public static async Task<int> Test(){
-        using var timeout=new CancellationTokenSource(6000);
+        using var timeout=new CancellationTokenSource(14000);
         var ct=timeout.Token;
         string name="AirBridge.Test."+Guid.NewGuid();
         using var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Message,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,8192,8192);
@@ -95,6 +95,25 @@ internal sealed class WPodsTransport : IAapTransport {
         if(await server.ReadAsync(b,ct)!=10||Convert.ToHexString(b,0,10)!="41506655443322110000")throw new Exception("Hello");
         await server.WriteAsync(new byte[]{2,0,0,0,0},ct);
         using var client=await open;
+        var startup=MousePodsStartup.Start(client,ct);
+        foreach(string hex in new[]{
+            "00000400010002000000000000000000","040004004D00D700000000000000",
+            "040004000F00FFFFFFFF","0400040017000008000008000001000000020000",
+            "040004000900390F000000","040004001700000010000F000801420B080E10021A0501409C0000",
+            Convert.ToHexString(AapPackets.DevMotion6StartHeadTracking),
+            "040004001700000010000F000803420B080E10021A050100000000",
+            "0400040017000008000008000002000000020000"}){
+            int count=await server.ReadAsync(b,ct);
+            if(Convert.ToHexString(b,0,count)!=hex)throw new Exception("Startup sequence: "+hex);
+        }
+        await startup;
+        byte[] motion=new byte[77];
+        new byte[]{0,4,0,4,0,23,0,0,0,16,0,64,0,58,62,8,16,26,58,1}.CopyTo(motion,0);
+        motion[28]=3;
+        await server.WriteAsync(motion,ct);
+        if(!await MousePodsStartup.CheckMotion(client,new EarSession(),ct))throw new Exception("Motion not recognized");
+        if(await MousePodsStartup.CheckMotion(client,new EarSession(),ct))throw new Exception("No-motion fallback");
+        Console.WriteLine("PASS MousePods startup, motion check and timeout");
         string testDir=Path.Combine(Path.GetTempPath(),name);
         async Task Expect(byte id,byte value){
             if(await server.ReadAsync(b,ct)!=11||b[6]!=id||b[7]!=value)throw new Exception("Unexpected control");
@@ -104,6 +123,12 @@ internal sealed class WPodsTransport : IAapTransport {
             StemReports.Mode=2;
             var loop=ear.Run(client,end.Token,testDir);
             await Expect(10,2);await Expect(57,15);
+            ear.Observe([4,0,4,0,8,0,1]);
+            await Expect(57,15);
+            ear.Observe([4,0,4,0,8,0,1]);
+            ear.Observe([4,0,4,0,8,0,2]);
+            await Expect(57,15);
+            await Task.Delay(100,ct);
             StemReports.Mode=0;
             await Expect(57,0);await Expect(10,1);
             ear.Observe(EarSession.Detection(false));
@@ -137,7 +162,7 @@ internal sealed class WPodsTransport : IAapTransport {
             await server.WriteAsync(new byte[]{0,4,0,4,0,25,0,i,0,4,0,4,0},ct);
             int length=await client.ReadAsync(b,ct);
             var packet=new AapStreamFramer().Push(b[..length]).Single();
-            if(StemReports.Decode(packet)!=(i==8?0:i-4))throw new Exception("Stem report");
+            if(StemReports.Decode(packet)!=i-4)throw new Exception("Stem report");
         }
         await client.WritePacketAsync(new byte[]{4,0,4,0},ct);
         if(await server.ReadAsync(b,ct)!=4||b[0]!=4)throw new Exception("Send");

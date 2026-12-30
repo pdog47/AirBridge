@@ -75,7 +75,19 @@ static class StemClicks {
  static StemSession session;
  static Func<bool> ready;
  public static Action<bool> RequestReports;
- public static bool Direct {get;private set;}
+
+ internal static void LogTracker(string line){Log(line);}
+ internal static int Reports {get;private set;}
+ internal static string LastPress {get;private set;}
+ internal static string PressName(string line){
+  switch(line){
+   case "stem:1":return "Single";
+   case "stem:2":return "Double";
+   case "stem:3":return "Triple";
+   case "stem:4":return "Long";
+   default:return "";
+  }
+ }
  internal static int DirectKey(string line){
   return line=="stem:1"?StemDecider.PlayPause:line=="stem:2"?StemDecider.NextTrack:line=="stem:3"?StemDecider.PrevTrack:0;
  }
@@ -84,20 +96,32 @@ static class StemClicks {
   if(line=="stem:on"||line=="stem:off"||line.StartsWith("stem:wear:")||
      line.StartsWith("stem:last-wear:")||line.StartsWith("stem:control:")||
      line.StartsWith("stem:report:")){Log(line);return;}
+  string name=PressName(line);
+  if(name!=""){Reports++;LastPress=name;}
+  if(line=="stem:4"){Log("Direct long press (no mouse action)");return;}
   int key=DirectKey(line);
   if(key==0)return;
-  Direct=true;
   var action=decider.Command(key,clock.ElapsedMilliseconds);
   Log("Direct "+line+" action="+action);
   if(action!=StemAction.None)Click(action);
  }
+ #if AIRBRIDGE_TEST
+ internal static bool TestDirectCapture(){
+  int captured=0;
+  ready=()=>true;capture=()=>captured++;decider.Reset();Reports=0;
+  try{
+   Report("stem:1");Report("stem:2");Report("stem:3");Report("stem:4");
+   return captured==1&&Reports==4&&LastPress=="Long";
+  }finally{capture=null;ready=null;Reports=0;LastPress="";decider.Reset();}
+ }
+#endif
  static Action capture;
  public static bool Start(Control owner,Func<bool> active,Action onCapture=null){
 #if AIRBRIDGE_TEST
   return true;
 #else
   Stop();
-  earStatus="";ready=active;capture=onCapture;Direct=false;
+  Reports=0;LastPress="";earStatus="";ready=active;capture=onCapture;
   if(RequestReports!=null)RequestReports(true);
   var handle=owner.Handle;
   try{session=new StemSession(owner);Log("Bluetooth session on");}
@@ -111,7 +135,7 @@ static class StemClicks {
  public static void Stop(){
 #if !AIRBRIDGE_TEST
   if(ready!=null&&RequestReports!=null)RequestReports(false);
-  ready=null;capture=null;Direct=false;
+  ready=null;capture=null;
   if(session!=null){session.Dispose();session=null;}
   if(hook==IntPtr.Zero)return;
   UnhookWindowsHookEx(hook);hook=IntPtr.Zero;
@@ -176,10 +200,14 @@ static class StemClicks {
   }
  }
  static void Log(string line){
+#if AIRBRIDGE_TEST
+  System.Diagnostics.Debug.WriteLine(line);
+#else
   try{
    File.AppendAllText(Path.Combine(Application.StartupPath,"AirBridge.stem.txt"),
     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+" "+line+"\r\n");
   }catch{}
+#endif
  }
  internal static bool StereoAirPods(string name){
   if(string.IsNullOrEmpty(name))return false;

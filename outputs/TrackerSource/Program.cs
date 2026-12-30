@@ -300,7 +300,9 @@ internal static class Program
         using var controlStop=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         Task controls=Task.CompletedTask;
         var ear=new EarSession();
-        string? wear=null;
+        bool mousePods=device is WPodsTransport && options.SendMagicPodsInit && options.SendStart &&
+            options.StartFormat==StartPacketFormat.DevMotion6 &&
+            Environment.GetEnvironmentVariable("AIRBRIDGE_MOUSEPODS")=="1";
         var sentSamples = 0;
         var lastDisplay = Stopwatch.StartNew();
         var buffer = new byte[4096];
@@ -309,6 +311,18 @@ internal static class Program
 
         try
         {
+            if(mousePods){
+                await MousePodsStartup.Start(device,lifetime.Token);
+                sentStart=true;
+                try{
+                    mousePods=await MousePodsStartup.CheckMotion(device,ear,lifetime.Token);
+                    Console.Error.WriteLine(mousePods?"stem:init:motion-ready":"stem:init:legacy-retry");
+                }finally{
+                    // Release media controls while the tracker is idle.
+                    await device.WritePacketAsync(StemReports.Subscribe(false),CancellationToken.None);
+                }
+            }
+            if(!mousePods){
             if (options.SendMagicPodsInit)
             {
                 await SendInitPackets(device, options, lifetime.Token);
@@ -360,6 +374,7 @@ internal static class Program
                 sentStart = true;
             }
 
+            }
             Console.WriteLine(options.Seconds > 0
                 ? $"Bridging for {options.Seconds:N0}s. Press Ctrl+C to stop early."
                 : "Bridging until Ctrl+C.");
@@ -371,16 +386,9 @@ internal static class Program
                 if(count<=0)break;
                 var chunk=buffer.AsSpan(0,count).ToArray();
                 await dump.WriteAsync(chunk,lifetime.Token);
+                if(device is WPodsTransport)ear.Observe(chunk);
                 foreach(var packet in framer.Push(chunk))
                 {
-                    ear.Observe(packet);
-                    bool reporting=ear.Reporting;
-                    var detail=StemReports.Status(packet);
-                    if(detail?.StartsWith("stem:wear:")==true)wear=detail;
-                    if(reporting && detail!=null)Console.Error.WriteLine(detail);
-                    if(reporting&&wear!=null){Console.Error.WriteLine("stem:last-"+wear[5..]);wear=null;}
-                    int press=StemReports.Decode(packet);
-                    if(reporting && press>0 && StemReports.Requested)Console.Error.WriteLine("stem:"+press);
                     if (!HeadTrackingDecoder.IsHeadTrackingPacket(packet))continue;
                     headPackets++;
                     var sample = decoder.Process(packet);
@@ -2590,7 +2598,7 @@ internal static class StemReports {
         _ => null
     };
     public static int Decode(byte[] packet) =>
-        packet is [4,0,4,0,0x19,0,>=5 and <=7,..] ? packet[6]-4 : 0;
+        packet is [4,0,4,0,0x19,0,>=5 and <=8,..] ? packet[6]-4 : 0;
 }
 internal sealed class ConsoleLifetime : IDisposable
 {

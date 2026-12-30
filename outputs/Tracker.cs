@@ -15,9 +15,9 @@ partial class Macros {
  internal static bool ManageEars {get{return File.Exists(EarPreference);}}
  string selectedTracker;
  string TrackerPath {get{return selectedTracker??Path.Combine(Application.StartupPath,"Tracker","aap-headtracker.exe");}}
- const string StemHash="8E5115019BD98E0A3D4D57E652830EF43BEF838EBE14317961AEDFA5375D6AB3";
+ const string StemHash="064BB1118462DCE6718D762805DC4363F67B2D1A4F275F6701E3931E31857C56";
  static bool VerifiedTracker(string path){
-  if(!File.Exists(path)||new FileInfo(path).Length!=96465123)return false;
+  if(!File.Exists(path)||new FileInfo(path).Length!=96473315)return false;
   using(var sha=System.Security.Cryptography.SHA256.Create())
   using(var file=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","")==StemHash;
  }
@@ -32,15 +32,15 @@ partial class Macros {
    if(VerifiedTracker(dest))return dest;
    temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
    System.Net.ServicePointManager.SecurityProtocol|=System.Net.SecurityProtocolType.Tls12;
-   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.16/aap-headtracker.exe");
+   var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/pdog47/AirBridge/releases/download/v0.17.18/aap-headtracker.exe");
    request.UserAgent="AirBridge";request.Timeout=15000;request.ReadWriteTimeout=20000;
    using(var response=request.GetResponse()){
-    if(response.ResponseUri.Scheme!="https"||response.ContentLength>96465123)return null;
+    if(response.ResponseUri.Scheme!="https"||response.ContentLength>96473315)return null;
     using(var input=response.GetResponseStream())
     using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
      byte[] buffer=new byte[65536];int n;
      while((n=input.Read(buffer,0,buffer.Length))>0){
-      if(file.Length+n>96465123)return null;
+      if(file.Length+n>96473315)return null;
       file.Write(buffer,0,n);
      }
     }
@@ -80,6 +80,7 @@ partial class Macros {
  }
  Process OpenTracker(string args){
  var p=new ProcessStartInfo(TrackerPath,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(TrackerPath)};
+ p.EnvironmentVariables["AIRBRIDGE_MOUSEPODS"]=Handheld&&wpods.Checked&&selectedTracker!=null?"1":"0";
  p.EnvironmentVariables["AIRBRIDGE_WPODS"]=wpods.Checked?"1":"0";p.EnvironmentVariables["AIRBRIDGE_PARENT"]="1";return Process.Start(p);
  }
  void StopTracker(){
@@ -131,6 +132,7 @@ partial class Macros {
   sender.ErrorDataReceived+=(s,e)=>{
    string line=e.Data;
    if(line==null||!line.StartsWith("stem:"))return;
+   if(line.StartsWith("stem:init:")||line.StartsWith("stem:role:")){StemClicks.LogTracker(line);return;}
    if(line.StartsWith("stem:ear:")){StemClicks.LogEar(line);return;}
    var age=Stopwatch.StartNew();
    try{BeginInvoke(new Action(()=>{if(bridge==sender&&age.ElapsedMilliseconds<300)StemClicks.Report(line);}));}

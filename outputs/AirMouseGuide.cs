@@ -153,7 +153,7 @@ sealed class AirMouseGuide:Form {
     write(title,box.Height/4,Color.White);
     if(StemClicks.EarStatus!="")write(StemClicks.EarStatus,box.Height*3/4+bh*2,muted);
     if(live&&!review&&i==index)write(session.Learned?"Mint ring shows estimated aim":"Ignore the ring until 3 points   •   H / V flip   •   C centers",box.Height/4+bh*2,mint);
-    if(live&&(review||i==index))write(string.Format("Yaw {0:F1}°    Pitch {1:F1}°    Roll {2:F1}°    •    Presses {3}",session.Yaw,session.Pitch,session.Roll,presses)+(StemClicks.Direct?"   •   Direct":""),box.Height/10-bh,muted);
+    if(live&&(review||i==index))write(string.Format("Presses {0}   •   Direct {1}  {2}",presses,StemClicks.Reports,StemClicks.LastPress),box.Height/10-bh,muted);
     write(note,box.Height*3/4-bh*2,live&&warning==null?mint:gold);
     write((AirDirection.Reversed?"H   Reversed":"H   Normal")+"    •    Backspace   Undo    •    Esc   Cancel",box.Height*3/4,muted);
    }

@@ -185,6 +185,9 @@ static class AirMouseTests {
   }
   var sink=new Sink();
   check(StemClicks.EarLabel("stem:ear:off-requested").Contains("unconfirmed")&&StemClicks.EarLabel("stem:ear:device-off").Contains("reported off"),"ear request is distinct from confirmation");
+  check(StemClicks.PressName("stem:4")=="Long"&&StemClicks.DirectKey("stem:4")==0,"long squeeze diagnostic only");
+  check(StemClicks.PressName("stem:role:1")==""&&StemClicks.DirectKey("stem:role:1")==0,"role update never clicks");
+  check(StemClicks.TestDirectCapture(),"all direct reports counted and only single captures");
   var direct=new StemDecider();
   check(direct.Command(StemClicks.DirectKey("stem:1"),1000)==StemAction.Left,"direct left");
   check(direct.Command(StemDecider.PlayPause,1100)==StemAction.None,"no duplicate media click");
